@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { LayoutDashboard, ScrollText, Archive, Settings, Sparkles } from 'lucide-react';
+import { LayoutDashboard, ScrollText, Archive, Settings, Sparkles, Terminal } from 'lucide-react';
 import { api } from './api';
 import type {
   LaunchProgress,
   LauncherConfig,
   LogEntry,
+  PendingGmAction,
   RuntimeStatus,
   ServerConfigView,
   TabId,
@@ -13,8 +14,10 @@ import type {
 import { TitleBar } from './components/TitleBar';
 import { DashboardView } from './components/DashboardView';
 import { LogsView } from './components/LogsView';
+import { GmView } from './components/GmView';
 import { SavesView } from './components/SavesView';
 import { SettingsView } from './components/SettingsView';
+import { ConfirmGmModal } from './components/ConfirmGmModal';
 
 const MAX_UI_LOGS = 2000;
 
@@ -27,6 +30,8 @@ export default function App() {
   const [serverLogs, setServerLogs] = useState<LogEntry[]>([]);
   const [proxyLogs, setProxyLogs] = useState<LogEntry[]>([]);
   const [busy, setBusy] = useState(false);
+  const [gmBusy, setGmBusy] = useState(false);
+  const [pendingGm, setPendingGm] = useState<PendingGmAction | null>(null);
   const [progress, setProgress] = useState<LaunchProgress | null>(null);
   const [toast, setToast] = useState<{ msg: string; isErr: boolean } | null>(null);
 
@@ -99,6 +104,43 @@ export default function App() {
       unlistenProgress.then((f) => f());
     };
   }, []);
+
+  const handleRequestGm = useCallback(
+    async (action: PendingGmAction) => {
+      if (action.risk === 'safe') {
+        try {
+          await api.executeGmCommand(action.command, false);
+          notify(`已发送：${action.command}`);
+        } catch (e) {
+          notify(String(e), true);
+        }
+        return;
+      }
+      setPendingGm(action);
+    },
+    [notify]
+  );
+
+  const handleConfirmGm = useCallback(
+    async (backupBefore: boolean) => {
+      if (!pendingGm) return;
+      setGmBusy(true);
+      try {
+        const meta = await api.executeGmCommand(pendingGm.command, backupBefore);
+        notify(
+          meta
+            ? `已备份「${meta.name}」并执行：${pendingGm.command}`
+            : `已执行：${pendingGm.command}`
+        );
+        setPendingGm(null);
+      } catch (e) {
+        notify(String(e), true);
+      } finally {
+        setGmBusy(false);
+      }
+    },
+    [pendingGm, notify]
+  );
 
   const handleAction = async (fn: () => Promise<unknown>, okMsg: string) => {
     try {
@@ -173,7 +215,14 @@ export default function App() {
               onClick={() => setTab('logs')}
             >
               <ScrollText size={15} />
-              <span>日志 &amp; GM</span>
+              <span>实时日志</span>
+            </button>
+            <button
+              className={`nav-tab ${tab === 'gm' ? 'active' : ''}`}
+              onClick={() => setTab('gm')}
+            >
+              <Terminal size={15} />
+              <span>GM 工具</span>
             </button>
             <button
               className={`nav-tab ${tab === 'saves' ? 'active' : ''}`}
@@ -219,6 +268,16 @@ export default function App() {
               serverRunning={Boolean(status?.server.running)}
               gmPresets={launcherConfig.gmPresets}
               onClearLocal={(ch) => (ch === 'proxy' ? setProxyLogs([]) : setServerLogs([]))}
+              onRequestGm={handleRequestGm}
+              onNotify={notify}
+            />
+          )}
+
+          {launcherConfig && tab === 'gm' && (
+            <GmView
+              serverRunning={Boolean(status?.server.running)}
+              serverLogs={serverLogs}
+              onRequestGm={handleRequestGm}
               onNotify={notify}
             />
           )}
@@ -244,6 +303,13 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <ConfirmGmModal
+        action={pendingGm}
+        busy={gmBusy}
+        onCancel={() => setPendingGm(null)}
+        onConfirm={handleConfirmGm}
+      />
 
       {toast && <div className={`toast ${toast.isErr ? 'err' : ''}`}>{toast.msg}</div>}
     </div>

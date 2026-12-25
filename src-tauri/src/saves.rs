@@ -117,6 +117,26 @@ pub fn list_saves(cfg: &LauncherConfig) -> Result<SavesListResponse, String> {
     Ok(SavesListResponse { live, slots })
 }
 
+fn copy_file_shared(src: &Path, dst: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut reader = {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0x01 | 0x02 | 0x04)
+            .open(src)
+            .map_err(|e| format!("打开 {} 失败: {}", src.display(), e))?
+    };
+    #[cfg(not(target_os = "windows"))]
+    let mut reader = File::open(src).map_err(|e| format!("打开 {} 失败: {}", src.display(), e))?;
+
+    let mut writer = File::create(dst).map_err(|e| format!("创建 {} 失败: {}", dst.display(), e))?;
+    io::copy(&mut reader, &mut writer).map_err(|e| format!("复制文件失败: {}", e))?;
+    writer.flush().map_err(|e| format!("刷新文件失败: {}", e))?;
+    Ok(())
+}
+
 fn create_save_internal(
     cfg: &LauncherConfig,
     id: String,
@@ -135,7 +155,7 @@ fn create_save_internal(
     fs::create_dir_all(&slot_dir).map_err(|e| format!("创建存档目录失败: {}", e))?;
 
     let dst_db = slot_dir.join("database.mv");
-    fs::copy(&live_db, &dst_db).map_err(|e| format!("备份 database.mv 失败: {}", e))?;
+    copy_file_shared(&live_db, &dst_db).map_err(|e| format!("备份 database.mv 失败: {}", e))?;
     let size_bytes = fs::metadata(&dst_db).map(|m| m.len()).unwrap_or(0);
     let sha256 = compute_sha256(&dst_db)?;
 
@@ -185,6 +205,19 @@ pub fn create_save(
         include_config,
         false,
         None,
+    )
+}
+
+pub fn create_pre_gm_backup(cfg: &LauncherConfig, command_summary: &str) -> Result<SaveSlotMeta, String> {
+    let trimmed: String = command_summary.trim().chars().take(120).collect();
+    create_save_internal(
+        cfg,
+        safe_slot_id("pre-gm"),
+        format!("GM前备份 {}", Local::now().format("%m-%d %H:%M")),
+        format!("执行前备份: {}", trimmed),
+        false,
+        true,
+        Some("pre-gm".to_string()),
     )
 }
 
@@ -508,6 +541,27 @@ mod tests {
             .collect();
         assert_eq!(rolling.len(), 2);
         assert!(list.slots.iter().any(|s| s.id == manual.id));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pre_gm_backup_is_verified_and_not_pruned() {
+        let (root, cfg) = temp_cfg("pregm");
+        let pre = create_pre_gm_backup(&cfg, "!give 1 x1000 @10001").unwrap();
+        assert_eq!(pre.auto_kind.as_deref(), Some("pre-gm"));
+        assert!(pre.is_auto);
+        let db_path = saves_root_dir(&cfg).join(&pre.id).join("database.mv");
+        assert_eq!(compute_sha256(&db_path).unwrap(), pre.sha256);
+
+        for i in 0..4 {
+            fs::write(live_database_path(&cfg), format!("start-{}", i)).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(12));
+            create_rolling_auto_backup(&cfg, "start").unwrap();
+        }
+
+        let list = list_saves(&cfg).unwrap();
+        assert!(list.slots.iter().any(|s| s.id == pre.id));
 
         let _ = fs::remove_dir_all(&root);
     }

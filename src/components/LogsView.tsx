@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Download, Send, Trash2, Lock, Unlock } from 'lucide-react';
 import { api } from '../api';
-import type { GmPreset, LogEntry } from '../types';
+import type { GmPreset, LogEntry, PendingGmAction } from '../types';
+import { classifyRawGmRisk } from './GmView';
 
 interface LogsViewProps {
   serverLogs: LogEntry[];
@@ -10,6 +11,7 @@ interface LogsViewProps {
   serverRunning: boolean;
   gmPresets: GmPreset[];
   onClearLocal: (channel: 'server' | 'proxy') => void;
+  onRequestGm: (action: PendingGmAction) => void;
   onNotify: (msg: string, isErr?: boolean) => void;
 }
 
@@ -19,6 +21,7 @@ export const LogsView: React.FC<LogsViewProps> = ({
   serverRunning,
   gmPresets,
   onClearLocal,
+  onRequestGm,
   onNotify,
 }) => {
   const [channel, setChannel] = useState<'server' | 'proxy'>('server');
@@ -67,15 +70,20 @@ export const LogsView: React.FC<LogsViewProps> = ({
     }
   };
 
-  const handleSendGm = async (cmdOverride?: string) => {
+  const handleSendGm = (cmdOverride?: string) => {
     const cmd = (cmdOverride ?? gmInput).trim();
     if (!cmd) return;
-    try {
-      await api.sendServerCommand(cmd);
-      if (!cmdOverride) setGmInput('');
-    } catch (e) {
-      onNotify(String(e), true);
-    }
+    const risk = classifyRawGmRisk(cmd);
+    if (!cmdOverride) setGmInput('');
+    onRequestGm({
+      title: risk === 'confirm3' ? '执行高危 GM 指令' : '执行 GM 指令',
+      summary:
+        risk === 'confirm3'
+          ? '该指令属于全量或破坏性操作，请核对后再执行。'
+          : '该指令将修改服务端或玩家数据。',
+      command: cmd,
+      risk,
+    });
   };
 
   return (

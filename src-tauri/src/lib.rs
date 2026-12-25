@@ -1,8 +1,10 @@
+mod catalog;
 mod config;
 mod process_mgr;
 mod saves;
 mod win_proc;
 
+use catalog::GmCatalog;
 use config::{LauncherConfig, ServerConfigView};
 use process_mgr::{LogEntry, ProcessManager, RuntimeStatus, SharedState};
 use saves::{SaveSlotMeta, SavesListResponse};
@@ -109,6 +111,49 @@ async fn restart_server(app: AppHandle, state: State<'_, SharedState>) -> Result
     tauri::async_runtime::spawn_blocking(move || {
         process_mgr::stop_server(&app, &st, true)?;
         process_mgr::start_server(&app, &st)
+    })
+    .await
+    .map_err(|e| format!("任务执行异常: {}", e))?
+}
+
+#[tauri::command]
+fn get_gm_catalog(state: State<'_, SharedState>) -> GmCatalog {
+    let cfg = state.lock().unwrap().config.clone();
+    catalog::load_gm_catalog(&cfg)
+}
+
+#[tauri::command]
+async fn execute_gm_command(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    command: String,
+    backup_before: bool,
+) -> Result<Option<SaveSlotMeta>, String> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (is_running, cfg) = {
+            let mut g = st.lock().unwrap();
+            (g.is_server_running(), g.config.clone())
+        };
+        if !is_running {
+            return Err("服务端未运行，无法执行 GM 指令".to_string());
+        }
+        let mut backup_meta = None;
+        if backup_before {
+            let meta = saves::create_pre_gm_backup(&cfg, &command)?;
+            {
+                let mut g = st.lock().unwrap();
+                g.push_log(
+                    Some(&app),
+                    "server",
+                    "system",
+                    format!("[Launcher] 已生成 GM 前存档: {}", meta.name),
+                );
+            }
+            backup_meta = Some(meta);
+        }
+        process_mgr::send_server_command(&app, &st, &command)?;
+        Ok(backup_meta)
     })
     .await
     .map_err(|e| format!("任务执行异常: {}", e))?
@@ -408,6 +453,8 @@ pub fn run() {
             start_server,
             stop_server,
             restart_server,
+            get_gm_catalog,
+            execute_gm_command,
             send_server_command,
             start_proxy,
             stop_proxy,

@@ -113,4 +113,25 @@ export interface SavesListResponse {
   slots: SaveSlotMeta[];
 }
 
-export type TabId = 'dashboard' | 'logs' | 'saves' | 'settings';
+export interface CatalogEntry {
+  id: number;
+  name: string;
+  extra: string | null;
+}
+
+export interface GmCatalog {
+  items: CatalogEntry[];
+  characters: CatalogEntry[];
+  discs: CatalogEntry[];
+}
+
+export type GmRiskLevel = 'safe' | 'confirm2' | 'confirm3';
+
+export interface PendingGmAction {
+  title: string;
+  summary: string;
+  command: string;
+  risk: GmRiskLevel;
+}
+
+export type TabId = 'dashboard' | 'logs' | 'gm' | 'saves' | 'settings';

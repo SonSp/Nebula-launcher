@@ -20,7 +20,7 @@ fn default_true() -> bool {
 }
 
 fn default_game_launch_delay_ms() -> u64 {
-    2000
+    3000
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,7 +61,7 @@ impl Default for LauncherConfig {
             close_to_tray: true,
             auto_backup_on_start: true,
             auto_backup_on_stop: true,
-            game_launch_delay_ms: 2000,
+            game_launch_delay_ms: 3000,
             max_auto_backups: 5,
             wallpaper_path: None,
             wallpaper_blur: 6,

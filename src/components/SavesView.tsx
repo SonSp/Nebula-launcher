@@ -190,6 +190,8 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
                 <span className={`save-tag ${slot.isAuto ? 'auto' : ''}`}>
                   {slot.autoKind === 'before-restore'
                     ? '还原保护'
+                    : slot.autoKind === 'pre-gm'
+                    ? 'GM前备份'
                     : slot.autoKind === 'stop'
                     ? '停服备份'
                     : slot.autoKind === 'start'
