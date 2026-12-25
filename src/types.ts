@@ -1,0 +1,114 @@
+export interface GmPreset {
+  label: string;
+  command: string;
+  description: string;
+}
+
+export interface LauncherConfig {
+  projectRoot: string;
+  javaExe: string;
+  serverJar: string;
+  mitmdumpExe: string;
+  mitmConfDir: string;
+  proxyScript: string;
+  gameExe: string;
+  savesDir: string;
+  closeToTray: boolean;
+  autoBackupOnStart: boolean;
+  maxAutoBackups: number;
+  wallpaperPath: string | null;
+  wallpaperBlur: number;
+  wallpaperOpacity: number;
+  gmPresets: GmPreset[];
+}
+
+export interface ServerConfigView {
+  customDataVersion: number;
+  region: string;
+  language: string;
+  httpPort: number;
+  dbPort: number;
+  expRate: number;
+  autoCreateAccount: boolean;
+  skipIntro: boolean;
+  unlockInstances: boolean;
+  unlockAllStoryCgs: boolean;
+  showAllSkinInMall: boolean;
+  finaleEchoingForceOpen: boolean;
+  finaleEchoingUnlockAll: boolean;
+  welcomeMailEnabled: boolean;
+}
+
+export interface PortInfo {
+  port: number;
+  listening: boolean;
+  pid: number | null;
+  processName: string | null;
+  conflict: boolean;
+  healthy: boolean;
+}
+
+export interface NetworkOverview {
+  http: PortInfo;
+  db: PortInfo;
+  clash: PortInfo;
+  proxyOverrideOk: boolean;
+  proxyOverrideRaw: string;
+  certTrusted: boolean | null;
+  externalGamePid: number | null;
+}
+
+export interface ModuleStatus {
+  running: boolean;
+  ready: boolean;
+  pid: number | null;
+  uptimeSecs: number;
+}
+
+export interface RuntimeStatus {
+  server: ModuleStatus;
+  proxy: ModuleStatus;
+  game: ModuleStatus;
+  network: NetworkOverview;
+}
+
+export interface LogEntry {
+  id: number;
+  channel: 'server' | 'proxy';
+  level: 'info' | 'warn' | 'error' | 'gm' | 'system';
+  timestamp: string;
+  text: string;
+}
+
+export interface LaunchProgress {
+  step: string;
+  message: string;
+  done: boolean;
+  error: string | null;
+}
+
+export interface SaveSlotMeta {
+  id: string;
+  name: string;
+  note: string;
+  createdAt: string;
+  sizeBytes: number;
+  sha256: string;
+  includesConfig: boolean;
+  isAuto: boolean;
+  autoKind?: string | null;
+}
+
+export interface LiveSaveInfo {
+  exists: boolean;
+  path: string;
+  sizeBytes: number;
+  modifiedAt: string | null;
+}
+
+export interface SavesListResponse {
+  live: LiveSaveInfo;
+  slots: SaveSlotMeta[];
+}
+
+export type TabId = 'dashboard' | 'logs' | 'saves' | 'settings';
