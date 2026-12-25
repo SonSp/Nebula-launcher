@@ -27,7 +27,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({ status, dataVersion, region 
   const httpClass = net?.http.conflict ? 'err' : net?.http.healthy ? 'ok' : net?.http.listening ? 'warn' : '';
   const dbClass = net?.db.conflict ? 'err' : net?.db.listening ? 'ok' : '';
   const proxyClass = status?.proxy.ready ? 'ok' : status?.proxy.running ? 'warn' : '';
-  const bypassClass = net?.proxyOverrideOk ? 'ok' : 'warn';
+  const sysProxy = net?.systemProxy;
+  const bypassClass = !sysProxy?.enabled ? 'ok' : sysProxy.overrideOk ? 'ok' : 'warn';
 
   const handleToggleMax = () => {
     win.toggleMaximize().catch(() => {});
@@ -50,12 +51,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({ status, dataVersion, region 
       <div className="status-pills" data-tauri-drag-region>
         <div className={`pill ${httpClass}`} title={net?.http.conflict ? `被占用: ${net.http.processName} (PID ${net.http.pid})` : 'Nebula HTTP 探活'}>
           <span className="pill-dot" />
-          HTTP :{net?.http.port ?? 8082}
+          HTTP :{net?.http.port ?? 80}
           {net?.http.conflict ? ' 冲突' : ''}
         </div>
         <div className={`pill ${dbClass}`} title={net?.db.conflict ? `被占用: ${net.db.processName} (PID ${net.db.pid})` : '内置 MongoDB'}>
           <span className="pill-dot" />
-          DB :{net?.db.port ?? 27018}
+          DB :{net?.db.port ?? 27017}
         </div>
         <div className={`pill ${proxyClass}`} title="Mitmproxy 定向进程代理">
           <span className="pill-dot" />
@@ -63,10 +64,18 @@ export const TitleBar: React.FC<TitleBarProps> = ({ status, dataVersion, region 
         </div>
         <div
           className={`pill ${bypassClass}`}
-          title={net?.proxyOverrideOk ? 'ProxyOverride 已绕过游戏域名' : 'ProxyOverride 尚未包含全部游戏域名，启动代理时会自动补齐'}
+          title={
+            !sysProxy?.enabled
+              ? '未启用系统代理'
+              : sysProxy.overrideOk
+              ? `系统代理 ${sysProxy.server || ''} · 已绕过游戏域名`
+              : `系统代理 ${sysProxy.server || ''} · 待刷新绕过规则`
+          }
         >
           <span className="pill-dot" />
-          Clash {net?.clash.listening ? ':7890' : '离线'} · {net?.proxyOverrideOk ? '已绕过' : '待刷新'}
+          {!sysProxy?.enabled
+            ? '系统代理 · 未启用'
+            : `系统代理 · ${sysProxy.overrideOk ? '已绕过' : '待刷新'}`}
         </div>
       </div>
 

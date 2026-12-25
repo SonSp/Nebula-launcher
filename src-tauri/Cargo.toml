@@ -3,6 +3,8 @@ name = "nebula-launcher"
 version = "0.1.0"
 description = "Stella Sora / Nebula Local Server Control Center"
 authors = ["SonSp"]
+license = "GPL-3.0"
+repository = "https://github.com/SonSp/Nebula-launcher"
 edition = "2021"
 
 [lib]

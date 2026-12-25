@@ -58,12 +58,19 @@ pub struct PortInfo {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SystemProxyInfo {
+    pub enabled: bool,
+    pub server: String,
+    pub override_ok: bool,
+    pub override_raw: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NetworkOverview {
     pub http: PortInfo,
     pub db: PortInfo,
-    pub clash: PortInfo,
-    pub proxy_override_ok: bool,
-    pub proxy_override_raw: String,
+    pub system_proxy: SystemProxyInfo,
     pub cert_trusted: Option<bool>,
     pub external_game_pid: Option<u32>,
 }
@@ -214,30 +221,56 @@ pub fn probe_http_serverlist(port: u16) -> bool {
     head.starts_with("HTTP/1.") && (head.contains(" 200 ") || head.contains(" 204 ") || head.contains(" 30"))
 }
 
-pub fn read_proxy_override() -> (bool, String) {
+pub fn read_system_proxy_info() -> SystemProxyInfo {
     let mut cmd = std::process::Command::new("reg");
     cmd.args([
         "query",
         r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-        "/v",
-        "ProxyOverride",
     ]);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(0x0800_0000);
     let Ok(out) = cmd.output() else {
-        return (false, String::new());
+        return SystemProxyInfo {
+            enabled: false,
+            server: String::new(),
+            override_ok: false,
+            override_raw: String::new(),
+        };
     };
     let text = String::from_utf8_lossy(&out.stdout);
-    let mut raw = String::new();
+    let mut enabled = false;
+    let mut server = String::new();
+    let mut override_raw = String::new();
+
     for line in text.lines() {
-        if let Some(idx) = line.find("REG_SZ") {
-            raw = line[idx + "REG_SZ".len()..].trim().to_string();
-            break;
+        let trimmed = line.trim();
+        if trimmed.starts_with("ProxyEnable") {
+            if let Some(idx) = trimmed.find("REG_DWORD") {
+                let val = trimmed[idx + "REG_DWORD".len()..].trim();
+                enabled = val.ends_with("1") || val == "0x1";
+            }
+        } else if trimmed.starts_with("ProxyServer") {
+            if let Some(idx) = trimmed.find("REG_SZ") {
+                server = trimmed[idx + "REG_SZ".len()..].trim().to_string();
+            }
+        } else if trimmed.starts_with("ProxyOverride") {
+            if let Some(idx) = trimmed.find("REG_SZ") {
+                override_raw = trimmed[idx + "REG_SZ".len()..].trim().to_string();
+            }
         }
     }
-    let lower = raw.to_lowercase();
-    let ok = GAME_BYPASS_DOMAINS.iter().all(|d| lower.contains(&d.to_lowercase()));
-    (ok, raw)
+
+    let lower = override_raw.to_lowercase();
+    let override_ok = GAME_BYPASS_DOMAINS
+        .iter()
+        .all(|d| lower.contains(&d.to_lowercase()));
+
+    SystemProxyInfo {
+        enabled,
+        server,
+        override_ok,
+        override_raw,
+    }
 }
 
 pub fn find_running_process_pid(exe_name: &str) -> Option<u32> {
@@ -268,6 +301,7 @@ pub fn inspect_network(
     http_port: u16,
     db_port: u16,
     server_pid: Option<u32>,
+    game_exe_name: &str,
     cert_trusted: Option<bool>,
 ) -> NetworkOverview {
     #[cfg(target_os = "windows")]
@@ -308,18 +342,30 @@ pub fn inspect_network(
         }
     };
 
-    let (proxy_override_ok, proxy_override_raw) = read_proxy_override();
-    let external_game_pid = find_running_process_pid("xtlr.exe");
+    let system_proxy = read_system_proxy_info();
+    let external_game_pid = find_running_process_pid(game_exe_name);
 
     NetworkOverview {
         http: build_info(http_port, true, true),
         db: build_info(db_port, true, false),
-        clash: build_info(7890, false, false),
-        proxy_override_ok,
-        proxy_override_raw,
+        system_proxy,
         cert_trusted,
         external_game_pid,
     }
+}
+
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("仅允许打开 HTTPS 链接".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.args(["/C", "start", "", url]);
+        cmd.creation_flags(0x0800_0000);
+        cmd.spawn().map_err(|e| format!("打开链接失败: {}", e))?;
+    }
+    Ok(())
 }
 
 pub fn kill_process_by_pid(pid: u32) -> Result<(), String> {

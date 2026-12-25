@@ -39,6 +39,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSwitchTab,
 }) => {
   const net = status?.network;
+  const gameExeName =
+    config.gameExe.split(/[\\/]/).filter(Boolean).pop() || 'xtlr.exe';
   const conflicts: { label: string; port: number; pid: number; name: string }[] = [];
   if (net?.http.conflict && net.http.pid) {
     conflicts.push({
@@ -132,8 +134,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="module-meta">
             <span className="meta-chip">PID: {status?.server.pid ?? '—'}</span>
             <span className="meta-chip">运行: {formatUptime(status?.server.uptimeSecs ?? 0)}</span>
-            <span className="meta-chip">HTTP: :{net?.http.port ?? 8082} {net?.http.healthy ? '✓' : '—'}</span>
-            <span className="meta-chip">DB: :{net?.db.port ?? 27018} {net?.db.listening ? '✓' : '—'}</span>
+            <span className="meta-chip">HTTP: :{net?.http.port ?? 80} {net?.http.healthy ? '✓' : '—'}</span>
+            <span className="meta-chip">DB: :{net?.db.port ?? 27017} {net?.db.listening ? '✓' : '—'}</span>
           </div>
         </div>
 
@@ -157,7 +159,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {status?.proxy.ready ? '就绪' : status?.proxy.running ? '启动中' : '已停止'}
                   </span>
                 </div>
-                <div className="module-desc">进程定向代理：local:xtlr.exe</div>
+                <div className="module-desc">进程定向代理：local:{gameExeName}</div>
               </div>
             </div>
             <div className="module-actions">
@@ -193,7 +195,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               CA: {net?.certTrusted === true ? '已信任' : net?.certTrusted === false ? '未信任' : '待启动校验'}
             </span>
             <span className="meta-chip">
-              绕过: {net?.proxyOverrideOk ? '正常' : '启动时刷新'}
+              绕过: {net?.systemProxy.overrideOk ? '正常' : '启动时刷新'}
             </span>
           </div>
         </div>
@@ -214,7 +216,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {status?.game.running ? '运行中' : '未启动'}
                   </span>
                 </div>
-                <div className="module-desc">启动游戏客户端：xtlr.exe</div>
+                <div className="module-desc">启动游戏客户端：{gameExeName}</div>
               </div>
             </div>
             <div className="module-actions">

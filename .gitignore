@@ -2,6 +2,7 @@
 node_modules/
 dist/
 src-tauri/target/
+src-tauri/gen/
 .pnpm-store/
 
 # Local runtime config (contains user machine paths)

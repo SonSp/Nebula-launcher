@@ -233,6 +233,11 @@ fn kill_port_process(pid: u32) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    win_proc::open_external_url(&url)
+}
+
+#[tauri::command]
 fn open_folder(path: String) -> Result<(), String> {
     let p = Path::new(&path);
     if !p.exists() {
@@ -464,6 +469,7 @@ pub fn run() {
             launch_all,
             stop_all,
             kill_port_process,
+            open_external_url,
             open_folder,
             list_saves,
             create_save,

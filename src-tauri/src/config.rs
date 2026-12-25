@@ -52,7 +52,7 @@ impl Default for LauncherConfig {
         Self {
             project_root: String::new(),
             java_exe: String::new(),
-            server_jar: "Nebula-patched.jar".to_string(),
+            server_jar: "Nebula.jar".to_string(),
             mitmdump_exe: String::new(),
             mitm_conf_dir: String::new(),
             proxy_script: String::new(),
@@ -166,14 +166,6 @@ pub fn detect_java_21() -> Option<String> {
         candidates.push(PathBuf::from(java_home).join("bin").join("java.exe"));
     }
 
-    // Minecraft bundled Java 21 runtime (common on Windows)
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        let mc_runtime = PathBuf::from(appdata).join(".minecraft").join("runtime");
-        for name in ["java-runtime-delta", "java-runtime-epsilon"] {
-            candidates.push(mc_runtime.join(name).join("bin").join("java.exe"));
-        }
-    }
-
     // Standard Windows JDK install locations across common drives
     for drive in ['C', 'D', 'E', 'F'] {
         let base = PathBuf::from(format!("{}:\\", drive));
@@ -195,6 +187,14 @@ pub fn detect_java_21() -> Option<String> {
 
     // PATH fallback
     candidates.push(PathBuf::from("java"));
+
+    // Bundled runtime fallback (if installed)
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let mc_runtime = PathBuf::from(appdata).join(".minecraft").join("runtime");
+        for name in ["java-runtime-delta", "java-runtime-epsilon"] {
+            candidates.push(mc_runtime.join(name).join("bin").join("java.exe"));
+        }
+    }
 
     for c in &candidates {
         if (c.as_os_str() == "java" || c.is_file()) && java_is_21_or_newer(c) {
@@ -257,20 +257,33 @@ pub fn detect_mitm_conf_dir() -> Option<String> {
 }
 
 pub fn detect_game_exe(project_root: &Path) -> Option<String> {
-    let direct = project_root.join("xtlr.exe");
-    if direct.is_file() {
-        return Some(direct.to_string_lossy().to_string());
+    for exe_name in ["xtlr.exe", "StellaSora.exe"] {
+        let direct = project_root.join(exe_name);
+        if direct.is_file() {
+            return Some(direct.to_string_lossy().to_string());
+        }
     }
     let yostar = project_root.join("YostarGames");
     if let Ok(entries) = fs::read_dir(&yostar) {
         for entry in entries.flatten() {
-            let candidate = entry.path().join("xtlr.exe");
-            if candidate.is_file() {
-                return Some(candidate.to_string_lossy().to_string());
+            for exe_name in ["xtlr.exe", "StellaSora.exe"] {
+                let candidate = entry.path().join(exe_name);
+                if candidate.is_file() {
+                    return Some(candidate.to_string_lossy().to_string());
+                }
             }
         }
     }
     None
+}
+
+pub fn game_exe_filename(cfg: &LauncherConfig) -> String {
+    Path::new(&cfg.game_exe)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("xtlr.exe")
+        .to_string()
 }
 
 pub fn auto_detect_config(existing_root: Option<&str>) -> LauncherConfig {
@@ -470,8 +483,8 @@ pub fn read_server_config_from_path(path: &Path) -> Result<ServerConfigView, Str
         custom_data_version: v.get("customDataVersion").and_then(Value::as_u64).unwrap_or(157),
         region: v.get("region").and_then(Value::as_str).unwrap_or("cn").to_string(),
         language: v.get("language").and_then(Value::as_str).unwrap_or("zh_CN").to_string(),
-        http_port: read_u16_at(&v, &["httpServer", "bindPort"], 8082),
-        db_port: read_u16_at(&v, &["internalMongoServer", "port"], 27018),
+        http_port: read_u16_at(&v, &["httpServer", "bindPort"], 80),
+        db_port: read_u16_at(&v, &["internalMongoServer", "port"], 27017),
         exp_rate: v
             .get("serverRates")
             .and_then(|r| r.get("exp"))

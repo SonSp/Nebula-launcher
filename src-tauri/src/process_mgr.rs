@@ -160,10 +160,17 @@ impl ProcessManager {
 
         let (http_port, db_port) = config::read_server_config_from_path(&config::server_config_path(&self.config))
             .map(|c| (c.http_port, c.db_port))
-            .unwrap_or((8082, 27018));
+            .unwrap_or((80, 27017));
 
+        let game_exe_name = config::game_exe_filename(&self.config);
         let server_pid = self.server.as_ref().map(|p| p.pid);
-        let network = win_proc::inspect_network(http_port, db_port, server_pid, self.cert_trusted);
+        let network = win_proc::inspect_network(
+            http_port,
+            db_port,
+            server_pid,
+            &game_exe_name,
+            self.cert_trusted,
+        );
 
         let server_status = match &self.server {
             Some(p) => ModuleStatus {
@@ -289,17 +296,23 @@ pub fn start_server(app: &AppHandle, state: &SharedState) -> Result<(), String> 
         return Err("未找到有效的 Java 21 可执行文件，请在「系统设置」中配置".to_string());
     }
 
-    // Apply staged hotfix jar if present
-    let staged_new = server_dir.join("Nebula-patched.jar.new");
-    let patched_jar = server_dir.join("Nebula-patched.jar");
+    let jar_name = if cfg.server_jar.trim().is_empty() {
+        "Nebula.jar"
+    } else {
+        cfg.server_jar.trim()
+    };
+
+    // Apply staged update jar if present (<server_jar>.new -> <server_jar>)
+    let staged_new = server_dir.join(format!("{}.new", jar_name));
+    let target_jar = server_dir.join(jar_name);
     if staged_new.is_file() {
-        if let Err(e) = std::fs::rename(&staged_new, &patched_jar) {
+        if let Err(e) = std::fs::rename(&staged_new, &target_jar) {
             let mut g = state.lock().unwrap();
             g.push_log(
                 Some(app),
                 "server",
                 "warn",
-                format!("[Launcher] 应用 Nebula-patched.jar.new 失败: {}", e),
+                format!("[Launcher] 应用 {}.new 失败: {}", jar_name, e),
             );
         } else {
             let mut g = state.lock().unwrap();
@@ -307,7 +320,7 @@ pub fn start_server(app: &AppHandle, state: &SharedState) -> Result<(), String> 
                 Some(app),
                 "server",
                 "system",
-                "[Launcher] 已自动应用待更新补丁包: Nebula-patched.jar.new -> Nebula-patched.jar".to_string(),
+                format!("[Launcher] 已应用待更新服务端包: {}.new -> {}", jar_name, jar_name),
             );
         }
     }
@@ -337,11 +350,6 @@ pub fn start_server(app: &AppHandle, state: &SharedState) -> Result<(), String> 
         }
     }
 
-    let jar_name = if cfg.server_jar.trim().is_empty() {
-        "Nebula-patched.jar"
-    } else {
-        cfg.server_jar.trim()
-    };
     let jar_path = server_dir.join(jar_name);
     if !jar_path.is_file() {
         return Err(format!("未找到服务端 JAR: {}", jar_path.display()));
@@ -525,7 +533,7 @@ fn ensure_cert_and_proxy_override(app: &AppHandle, state: &SharedState, cfg: &La
         );
     }
 
-    // Refresh ProxyOverride to bypass game domains past Clash 7890
+    // Refresh ProxyOverride to bypass game domains past system HTTP proxy
     let ps_override = r#"$reg='HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; $add=@('*.yostar.cn','*.stargazer-games.com','*.yostarplat.com','*.stellasora.global'); $cur=(Get-ItemProperty -Path $reg -Name ProxyOverride -ErrorAction SilentlyContinue).ProxyOverride; $parts=@(); if($cur){$parts=$cur -split ';'|Where-Object{$_ -and $_.Trim() -ne ''}|ForEach-Object{$_.Trim()}}; $seen=New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase); $out=New-Object 'System.Collections.Generic.List[string]'; foreach($p in ($parts+$add)){if($seen.Add($p)){$out.Add($p)}}; Set-ItemProperty -Path $reg -Name ProxyOverride -Value ($out -join ';'); Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class W{[DllImport("wininet.dll")]public static extern bool InternetSetOption(IntPtr h,int o,IntPtr b,int l);}'; [W]::InternetSetOption([IntPtr]::Zero,39,[IntPtr]::Zero,0)|Out-Null; [W]::InternetSetOption([IntPtr]::Zero,37,[IntPtr]::Zero,0)|Out-Null; Write-Output 'OK'"#;
     let mut ov_cmd = Command::new("powershell");
     ov_cmd.args(["-NoProfile", "-Command", ps_override]);
@@ -578,13 +586,14 @@ pub fn start_proxy(app: &AppHandle, state: &SharedState) -> Result<(), String> {
 
     ensure_cert_and_proxy_override(app, state, &cfg);
 
+    let game_exe_name = config::game_exe_filename(&cfg);
     let mut cmd = Command::new(&cfg.mitmdump_exe);
     cmd.args([
         "-k",
         "--set",
         &format!("confdir={}", cfg.mitm_conf_dir),
         "--mode",
-        "local:xtlr.exe",
+        &format!("local:{}", game_exe_name),
         "--set",
         "stream_large_bodies=3m",
         "--set",
@@ -685,7 +694,11 @@ pub fn start_game(app: &AppHandle, state: &SharedState) -> Result<u32, String> {
 }
 
 pub fn stop_game(app: &AppHandle, state: &SharedState) -> Result<(), String> {
-    let pid = win_proc::find_running_process_pid("xtlr.exe");
+    let game_exe_name = {
+        let g = state.lock().unwrap();
+        config::game_exe_filename(&g.config)
+    };
+    let pid = win_proc::find_running_process_pid(&game_exe_name);
     let Some(pid) = pid else {
         return Ok(());
     };
@@ -696,7 +709,7 @@ pub fn stop_game(app: &AppHandle, state: &SharedState) -> Result<(), String> {
         Some(app),
         "proxy",
         "system",
-        format!("[Launcher] 已结束游戏进程 xtlr.exe (PID: {})", pid),
+        format!("[Launcher] 已结束游戏进程 {} (PID: {})", game_exe_name, pid),
     );
     Ok(())
 }
@@ -721,11 +734,12 @@ pub fn launch_all(app: &AppHandle, state: &SharedState) -> Result<(), String> {
         return Err(e);
     }
 
-    let http_port = {
+    let (http_port, game_exe_name) = {
         let g = state.lock().unwrap();
-        config::read_server_config_from_path(&config::server_config_path(&g.config))
+        let port = config::read_server_config_from_path(&config::server_config_path(&g.config))
             .map(|c| c.http_port)
-            .unwrap_or(8082)
+            .unwrap_or(80);
+        (port, config::game_exe_filename(&g.config))
     };
 
     // Wait up to 30s until HTTP port responds or ready log appears
@@ -816,7 +830,7 @@ pub fn launch_all(app: &AppHandle, state: &SharedState) -> Result<(), String> {
 
     // 3. Launch Game Client (de-elevated with NO_PROXY)
     emit("game", "正在启动游戏客户端...", false, None);
-    if win_proc::find_running_process_pid("xtlr.exe").is_none() {
+    if win_proc::find_running_process_pid(&game_exe_name).is_none() {
         if let Err(e) = start_game(app, state) {
             emit("game", &e, true, Some(e.clone()));
             return Err(e);

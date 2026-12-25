@@ -9,15 +9,6 @@ set "PNPM_STORE=%PROJECT_ROOT%\.pnpm-store"
 set "NOPAUSE=0"
 if /I "%~1"=="--nopause" set "NOPAUSE=1"
 
-:: Auto-enable local proxy 127.0.0.1:7890 if listening
-powershell -NoProfile -Command "$t = New-Object System.Net.Sockets.TcpClient; try { $t.Connect('127.0.0.1', 7890); $t.Close(); exit 0 } catch { exit 1 }"
-if %errorlevel%==0 (
-    echo [构建] 检测到 127.0.0.1:7890 在线，已为依赖下载启用本地代理。
-    set "HTTP_PROXY=http://127.0.0.1:7890"
-    set "HTTPS_PROXY=http://127.0.0.1:7890"
-    set "NO_PROXY=127.0.0.1,localhost"
-)
-
 cd /d "%SCRIPT_DIR%"
 echo [构建] 1/2 编译前端 (Vite + TypeScript)...
 if exist "node_modules\.bin\tsc.cmd" (

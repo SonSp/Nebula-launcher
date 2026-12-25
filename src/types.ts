@@ -50,12 +50,17 @@ export interface PortInfo {
   healthy: boolean;
 }
 
+export interface SystemProxyInfo {
+  enabled: boolean;
+  server: string;
+  overrideOk: boolean;
+  overrideRaw: string;
+}
+
 export interface NetworkOverview {
   http: PortInfo;
   db: PortInfo;
-  clash: PortInfo;
-  proxyOverrideOk: boolean;
-  proxyOverrideRaw: string;
+  systemProxy: SystemProxyInfo;
   certTrusted: boolean | null;
   externalGamePid: number | null;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Save, RotateCw, RefreshCw, Image as ImageIcon, X } from 'lucide-react';
+import { Save, RotateCw, RefreshCw, Image as ImageIcon, X, ExternalLink, Github, Tag, Server } from 'lucide-react';
 import { api } from '../api';
 import type { LauncherConfig, ServerConfigView } from '../types';
 
@@ -185,7 +185,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="input"
                   type="number"
                   value={sCfg.httpPort}
-                  onChange={(e) => setSCfg({ ...sCfg, httpPort: Number(e.target.value) || 8082 })}
+                  onChange={(e) => setSCfg({ ...sCfg, httpPort: Number(e.target.value) || 80 })}
                 />
               </div>
               <div className="field">
@@ -194,7 +194,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="input"
                   type="number"
                   value={sCfg.dbPort}
-                  onChange={(e) => setSCfg({ ...sCfg, dbPort: Number(e.target.value) || 27018 })}
+                  onChange={(e) => setSCfg({ ...sCfg, dbPort: Number(e.target.value) || 27017 })}
                 />
               </div>
             </div>
@@ -494,12 +494,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   min={0}
                   max={10}
                   step={0.5}
-                  value={(lCfg.gameLaunchDelayMs ?? 2000) / 1000}
+                  value={(lCfg.gameLaunchDelayMs ?? 3000) / 1000}
                   onChange={(e) => {
                     const secs = Math.max(0, Math.min(10, Number(e.target.value) || 0));
                     setLCfg({ ...lCfg, gameLaunchDelayMs: Math.round(secs * 1000) });
                   }}
                 />
+              </div>
+            </div>
+
+            <div className="about-card">
+              <div className="about-header">
+                <div>
+                  <div className="about-title">
+                    Nebula-launcher
+                    <span className="about-badge">v0.1.0</span>
+                    <span className="about-badge license">GPL-3.0</span>
+                  </div>
+                  <div className="about-desc">
+                    开源桌面控制台（基于 Tauri v2），兼容 Nebula 服务端生态。
+                  </div>
+                </div>
+              </div>
+              <div className="about-links">
+                <button
+                  className="btn sm"
+                  onClick={() =>
+                    api
+                      .openExternalUrl('https://github.com/SonSp/Nebula-launcher')
+                      .catch((e) => onNotify(String(e), true))
+                  }
+                >
+                  <Github size={13} /> GitHub 仓库 <ExternalLink size={11} />
+                </button>
+                <button
+                  className="btn sm"
+                  onClick={() =>
+                    api
+                      .openExternalUrl('https://github.com/SonSp/Nebula-launcher/releases')
+                      .catch((e) => onNotify(String(e), true))
+                  }
+                >
+                  <Tag size={13} /> Releases 下载 <ExternalLink size={11} />
+                </button>
+                <button
+                  className="btn sm"
+                  onClick={() =>
+                    api
+                      .openExternalUrl('https://github.com/Melledy/Nebula')
+                      .catch((e) => onNotify(String(e), true))
+                  }
+                >
+                  <Server size={13} /> 上游 Nebula <ExternalLink size={11} />
+                </button>
               </div>
             </div>
           </>

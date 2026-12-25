@@ -1427,3 +1427,51 @@ select {
   color: var(--text-muted);
   line-height: 1.5;
 }
+
+/* About & Open-Source Card */
+.about-card {
+  margin-top: 6px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(235, 244, 255, 0.92) 0%, rgba(230, 252, 249, 0.92) 100%);
+  border: 1px solid rgba(37, 60, 107, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.about-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.about-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(37, 60, 107, 0.1);
+  color: var(--navy);
+  font-family: var(--font-mono);
+}
+
+.about-badge.license {
+  background: rgba(24, 212, 196, 0.18);
+  color: #0b7a65;
+}
+
+.about-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
