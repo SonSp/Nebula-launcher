@@ -149,8 +149,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div>
                 <div className="module-name">
                   Mitmproxy 定向代理
-                  <span className={`state-badge ${status?.proxy.running ? 'on' : ''}`}>
-                    {status?.proxy.running ? '拦截中' : '已停止'}
+                  <span
+                    className={`state-badge ${
+                      status?.proxy.ready ? 'on' : status?.proxy.running ? 'starting' : ''
+                    }`}
+                  >
+                    {status?.proxy.ready ? '就绪' : status?.proxy.running ? '启动中' : '已停止'}
                   </span>
                 </div>
                 <div className="module-desc">进程定向代理：local:xtlr.exe</div>

@@ -38,7 +38,7 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
   }, [visibleLogs.length]);
 
   const anyBackendRunning = Boolean(status?.server.running || status?.proxy.running);
-  const allReady = Boolean(status?.server.ready && status?.proxy.running);
+  const allReady = Boolean(status?.server.ready && status?.proxy.ready);
 
   const hh = String(clock.getHours()).padStart(2, '0');
   const mm = String(clock.getMinutes()).padStart(2, '0');
@@ -75,13 +75,13 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
               {status?.server.ready ? '就绪' : status?.server.running ? '启动中' : '未启动'}
             </span>
           </div>
-          <div className={`pipeline-item ${status?.proxy.running ? 'ok' : ''}`}>
+          <div className={`pipeline-item ${status?.proxy.ready ? 'ok' : status?.proxy.running ? 'wait' : ''}`}>
             <span className="left">
               <span className="dot" />
               2. Mitmproxy 代理
             </span>
             <span style={{ fontSize: 11, color: '#5c7199' }}>
-              {status?.proxy.running ? '运行中' : '未启动'}
+              {status?.proxy.ready ? '就绪' : status?.proxy.running ? '启动中' : '未启动'}
             </span>
           </div>
           <div className={`pipeline-item ${status?.game.running ? 'ok' : ''}`}>

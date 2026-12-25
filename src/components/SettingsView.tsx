@@ -67,6 +67,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         closeToTray: lCfg.closeToTray,
         autoBackupOnStart: lCfg.autoBackupOnStart,
         autoBackupOnStop: lCfg.autoBackupOnStop,
+        gameLaunchDelayMs: lCfg.gameLaunchDelayMs,
         maxAutoBackups: lCfg.maxAutoBackups,
       });
       onNotify('已重新自动探测本机路径（请点击保存生效）');
@@ -482,6 +483,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) =>
                     setLCfg({ ...lCfg, maxAutoBackups: Math.max(1, Number(e.target.value) || 5) })
                   }
+                />
+              </div>
+
+              <div className="field">
+                <label>代理就绪后启动游戏延迟（秒）</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  value={(lCfg.gameLaunchDelayMs ?? 2000) / 1000}
+                  onChange={(e) => {
+                    const secs = Math.max(0, Math.min(10, Number(e.target.value) || 0));
+                    setLCfg({ ...lCfg, gameLaunchDelayMs: Math.round(secs * 1000) });
+                  }}
                 />
               </div>
             </div>

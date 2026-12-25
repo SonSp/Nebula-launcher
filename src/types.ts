@@ -16,6 +16,7 @@ export interface LauncherConfig {
   closeToTray: boolean;
   autoBackupOnStart: boolean;
   autoBackupOnStop: boolean;
+  gameLaunchDelayMs: number;
   maxAutoBackups: number;
   wallpaperPath: string | null;
   wallpaperBlur: number;

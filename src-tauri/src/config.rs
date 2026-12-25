@@ -19,6 +19,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_game_launch_delay_ms() -> u64 {
+    2000
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherConfig {
@@ -34,6 +38,8 @@ pub struct LauncherConfig {
     pub auto_backup_on_start: bool,
     #[serde(default = "default_true")]
     pub auto_backup_on_stop: bool,
+    #[serde(default = "default_game_launch_delay_ms")]
+    pub game_launch_delay_ms: u64,
     pub max_auto_backups: usize,
     pub wallpaper_path: Option<String>,
     pub wallpaper_blur: u32,
@@ -55,6 +61,7 @@ impl Default for LauncherConfig {
             close_to_tray: true,
             auto_backup_on_start: true,
             auto_backup_on_stop: true,
+            game_launch_delay_ms: 2000,
             max_auto_backups: 5,
             wallpaper_path: None,
             wallpaper_blur: 6,

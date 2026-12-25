@@ -15,7 +15,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ status, dataVersion, region 
 
   const httpClass = net?.http.conflict ? 'err' : net?.http.healthy ? 'ok' : net?.http.listening ? 'warn' : '';
   const dbClass = net?.db.conflict ? 'err' : net?.db.listening ? 'ok' : '';
-  const proxyClass = status?.proxy.running ? 'ok' : '';
+  const proxyClass = status?.proxy.ready ? 'ok' : status?.proxy.running ? 'warn' : '';
   const bypassClass = net?.proxyOverrideOk ? 'ok' : 'warn';
 
   return (
@@ -44,7 +44,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ status, dataVersion, region 
         </div>
         <div className={`pill ${proxyClass}`} title="Mitmproxy 定向进程代理">
           <span className="pill-dot" />
-          代理 {status?.proxy.running ? '运行中' : '未启动'}
+          代理 {status?.proxy.ready ? '就绪' : status?.proxy.running ? '启动中' : '未启动'}
         </div>
         <div
           className={`pill ${bypassClass}`}

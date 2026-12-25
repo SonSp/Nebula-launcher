@@ -183,7 +183,7 @@ impl ProcessManager {
         let proxy_status = match &self.proxy {
             Some(p) => ModuleStatus {
                 running: true,
-                ready: true,
+                ready: p.ready,
                 pid: Some(p.pid),
                 uptime_secs: p.started_at.elapsed().as_secs(),
             },
@@ -254,6 +254,17 @@ fn spawn_pipe_reader<R: std::io::Read + Send + 'static>(
             {
                 if let Some(ref mut srv) = guard.server {
                     srv.ready = true;
+                }
+            }
+            if channel == "proxy" {
+                let lower = line.to_lowercase();
+                if line.contains("[Nebula PROXY READY]")
+                    || lower.contains("local redirector")
+                    || lower.contains("listening")
+                {
+                    if let Some(ref mut prx) = guard.proxy {
+                        prx.ready = true;
+                    }
                 }
             }
             guard.push_log(Some(&app), channel, level, line);
@@ -601,7 +612,7 @@ pub fn start_proxy(app: &AppHandle, state: &SharedState) -> Result<(), String> {
             stdin: None,
             pid,
             started_at: Instant::now(),
-            ready: true,
+            ready: false,
         });
         g.push_log(
             Some(app),
@@ -745,17 +756,59 @@ pub fn launch_all(app: &AppHandle, state: &SharedState) -> Result<(), String> {
         return Err(err);
     }
 
-    // 2. Start Mitmproxy
+    // 2. Start Mitmproxy and wait for local redirector readiness
     emit("proxy", "正在校验 CA 证书并启动定向代理...", false, None);
     if let Err(e) = start_proxy(app, state) {
         emit("proxy", &e, true, Some(e.clone()));
         return Err(e);
     }
-    std::thread::sleep(Duration::from_millis(900));
+
+    let proxy_deadline = Instant::now() + Duration::from_secs(15);
+    let mut proxy_ready = false;
+    while Instant::now() < proxy_deadline {
+        {
+            let mut g = state.lock().unwrap();
+            if !g.is_proxy_running() {
+                let err = "Mitmproxy 代理启动后立即退出，请检查代理日志".to_string();
+                emit("proxy", &err, true, Some(err.clone()));
+                return Err(err);
+            }
+            if g.proxy.as_ref().map(|p| p.ready).unwrap_or(false) {
+                proxy_ready = true;
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+
+    if !proxy_ready {
+        let mut g = state.lock().unwrap();
+        g.push_log(
+            Some(app),
+            "proxy",
+            "warn",
+            "[Launcher] 未检测到明确就绪日志，将继续执行稳定延迟后启动游戏。".to_string(),
+        );
+    }
+
+    let delay_ms = {
+        let g = state.lock().unwrap();
+        g.config.game_launch_delay_ms.min(15_000)
+    };
+    if delay_ms > 0 {
+        emit(
+            "proxy",
+            &format!("代理已就绪，等待 {:.1}s 稳定后启动游戏...", delay_ms as f64 / 1000.0),
+            false,
+            None,
+        );
+        std::thread::sleep(Duration::from_millis(delay_ms));
+    }
+
     {
         let mut g = state.lock().unwrap();
         if !g.is_proxy_running() {
-            let err = "Mitmproxy 代理启动后立即退出，请检查代理日志".to_string();
+            let err = "Mitmproxy 代理在稳定等待期间退出，请检查代理日志".to_string();
             emit("proxy", &err, true, Some(err.clone()));
             return Err(err);
         }
