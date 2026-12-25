@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Minus, Shield, X, PanelBottomClose } from 'lucide-react';
+import { Minus, Shield, X, PanelBottomClose, Square, Copy } from 'lucide-react';
 import type { RuntimeStatus } from '../types';
 
 interface TitleBarProps {
@@ -11,15 +11,30 @@ interface TitleBarProps {
 
 export const TitleBar: React.FC<TitleBarProps> = ({ status, dataVersion, region }) => {
   const win = getCurrentWindow();
-  const net = status?.network;
+  const [maximized, setMaximized] = useState(false);
 
+  useEffect(() => {
+    win.isMaximized().then(setMaximized).catch(() => {});
+    const unlisten = win.onResized(() => {
+      win.isMaximized().then(setMaximized).catch(() => {});
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [win]);
+
+  const net = status?.network;
   const httpClass = net?.http.conflict ? 'err' : net?.http.healthy ? 'ok' : net?.http.listening ? 'warn' : '';
   const dbClass = net?.db.conflict ? 'err' : net?.db.listening ? 'ok' : '';
   const proxyClass = status?.proxy.ready ? 'ok' : status?.proxy.running ? 'warn' : '';
   const bypassClass = net?.proxyOverrideOk ? 'ok' : 'warn';
 
+  const handleToggleMax = () => {
+    win.toggleMaximize().catch(() => {});
+  };
+
   return (
-    <header className="titlebar" data-tauri-drag-region>
+    <header className="titlebar" data-tauri-drag-region onDoubleClick={handleToggleMax}>
       <div className="brand-slant" data-tauri-drag-region>
         <div className="brand-shield">
           <Shield size={19} strokeWidth={2.4} />
@@ -58,6 +73,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({ status, dataVersion, region 
       <div className="win-controls">
         <button className="win-btn" title="最小化" onClick={() => win.minimize()}>
           <Minus size={15} />
+        </button>
+        <button
+          className="win-btn"
+          title={maximized ? '还原窗口' : '最大化'}
+          onClick={handleToggleMax}
+        >
+          {maximized ? <Copy size={12} /> : <Square size={12} />}
         </button>
         <button className="win-btn" title="隐藏到系统托盘" onClick={() => win.hide()}>
           <PanelBottomClose size={14} />

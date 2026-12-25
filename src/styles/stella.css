@@ -1245,7 +1245,7 @@ select {
   padding: 2px;
 }
 .gm-result-list.compact {
-  max-height: 82px;
+  max-height: 132px;
 }
 
 .gm-result-item {
@@ -1266,6 +1266,30 @@ select {
 .gm-result-item.selected {
   background: var(--mint);
   border-color: var(--mint-dark);
+  color: #fff;
+}
+.gm-star-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #eef2f8;
+  color: #5c7199;
+}
+.gm-result-item.star-5 .gm-star-badge {
+  background: #fff1cc;
+  color: #b57100;
+}
+.gm-result-item.star-4 .gm-star-badge {
+  background: #f0e6ff;
+  color: #6b38b5;
+}
+.gm-result-item.star-3 .gm-star-badge {
+  background: #e1f0ff;
+  color: #2166ad;
+}
+.gm-result-item.selected .gm-star-badge {
+  background: rgba(255, 255, 255, 0.25);
   color: #fff;
 }
 .gm-res-id {

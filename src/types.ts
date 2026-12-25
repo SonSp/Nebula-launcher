@@ -117,6 +117,7 @@ export interface CatalogEntry {
   id: number;
   name: string;
   extra: string | null;
+  rarity: number | null;
 }
 
 export interface GmCatalog {

@@ -79,11 +79,19 @@ function formatUidSuffix(uid: string): string {
   return clean ? ` @${clean}` : '';
 }
 
-function filterCatalog(entries: CatalogEntry[], query: string, limit = 36): CatalogEntry[] {
+function filterCatalog(
+  entries: CatalogEntry[],
+  query: string,
+  rarityFilter: number | 'all' = 'all',
+  limit = 120
+): CatalogEntry[] {
   const q = query.trim().toLowerCase();
-  if (!q) return entries.slice(0, limit);
   return entries
-    .filter((e) => String(e.id).includes(q) || e.name.toLowerCase().includes(q))
+    .filter((e) => {
+      if (rarityFilter !== 'all' && e.rarity !== rarityFilter) return false;
+      if (q && !String(e.id).includes(q) && !e.name.toLowerCase().includes(q)) return false;
+      return true;
+    })
     .slice(0, limit);
 }
 
@@ -112,6 +120,7 @@ export const GmView: React.FC<GmViewProps> = ({
   const [bpMode, setBpMode] = useState<'free' | 'premium'>('premium');
   const [bpLv, setBpLv] = useState('50');
   const [charScope, setCharScope] = useState<'single' | 'all'>('single');
+  const [charRarity, setCharRarity] = useState<number | 'all'>('all');
   const [charQuery, setCharQuery] = useState('');
   const [selectedChar, setSelectedChar] = useState<CatalogEntry | null>(null);
   const [charLv, setCharLv] = useState('');
@@ -120,6 +129,7 @@ export const GmView: React.FC<GmViewProps> = ({
   const [charTalent, setCharTalent] = useState('');
   const [charAffinity, setCharAffinity] = useState('');
   const [discScope, setDiscScope] = useState<'single' | 'all'>('single');
+  const [discRarity, setDiscRarity] = useState<number | 'all'>('all');
   const [discQuery, setDiscQuery] = useState('');
   const [selectedDisc, setSelectedDisc] = useState<CatalogEntry | null>(null);
   const [discLv, setDiscLv] = useState('');
@@ -176,10 +186,35 @@ export const GmView: React.FC<GmViewProps> = ({
     return Array.from(map.entries()).map(([uid, email]) => ({ uid, email }));
   }, [serverLogs]);
 
-  const itemMatches = useMemo(() => filterCatalog(catalog.items, itemQuery), [catalog.items, itemQuery]);
-  const mailItemMatches = useMemo(() => filterCatalog(catalog.items, mailItemQuery, 20), [catalog.items, mailItemQuery]);
-  const charMatches = useMemo(() => filterCatalog(catalog.characters, charQuery), [catalog.characters, charQuery]);
-  const discMatches = useMemo(() => filterCatalog(catalog.discs, discQuery), [catalog.discs, discQuery]);
+  const itemMatches = useMemo(() => filterCatalog(catalog.items, itemQuery, 'all', 120), [catalog.items, itemQuery]);
+  const mailItemMatches = useMemo(() => filterCatalog(catalog.items, mailItemQuery, 'all', 40), [catalog.items, mailItemQuery]);
+  const charMatches = useMemo(
+    () => filterCatalog(catalog.characters, charQuery, charRarity, 500),
+    [catalog.characters, charQuery, charRarity]
+  );
+  const discMatches = useMemo(
+    () => filterCatalog(catalog.discs, discQuery, discRarity, 500),
+    [catalog.discs, discQuery, discRarity]
+  );
+
+  const charCounts = useMemo(
+    () => ({
+      all: catalog.characters.length,
+      s5: catalog.characters.filter((c) => c.rarity === 5).length,
+      s4: catalog.characters.filter((c) => c.rarity === 4).length,
+    }),
+    [catalog.characters]
+  );
+
+  const discCounts = useMemo(
+    () => ({
+      all: catalog.discs.length,
+      s5: catalog.discs.filter((d) => d.rarity === 5).length,
+      s4: catalog.discs.filter((d) => d.rarity === 4).length,
+      s3: catalog.discs.filter((d) => d.rarity === 3).length,
+    }),
+    [catalog.discs]
+  );
 
   const ensureOnline = (): boolean => {
     if (!serverRunning) {
@@ -523,23 +558,45 @@ export const GmView: React.FC<GmViewProps> = ({
               </div>
               {charScope === 'single' && (
                 <>
-                  <input
-                    className="input"
-                    placeholder="搜索旅人中文名或 ID..."
-                    value={charQuery}
-                    onChange={(e) => setCharQuery(e.target.value)}
-                  />
+                  <div className="field-row" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div className="seg-group">
+                      <button
+                        className={`seg-btn ${charRarity === 'all' ? 'active' : ''}`}
+                        onClick={() => setCharRarity('all')}
+                      >
+                        全部 ({charCounts.all})
+                      </button>
+                      <button
+                        className={`seg-btn ${charRarity === 5 ? 'active' : ''}`}
+                        onClick={() => setCharRarity(5)}
+                      >
+                        5★ ({charCounts.s5})
+                      </button>
+                      <button
+                        className={`seg-btn ${charRarity === 4 ? 'active' : ''}`}
+                        onClick={() => setCharRarity(4)}
+                      >
+                        4★ ({charCounts.s4})
+                      </button>
+                    </div>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 160 }}
+                      placeholder="搜索旅人中文名或 ID..."
+                      value={charQuery}
+                      onChange={(e) => setCharQuery(e.target.value)}
+                    />
+                  </div>
                   <div className="gm-result-list compact">
                     {charMatches.map((entry) => (
                       <button
                         key={entry.id}
-                        className={`gm-result-item ${selectedChar?.id === entry.id ? 'selected' : ''}`}
+                        className={`gm-result-item ${entry.rarity ? `star-${entry.rarity}` : ''} ${selectedChar?.id === entry.id ? 'selected' : ''}`}
                         onClick={() => setSelectedChar(entry)}
                       >
                         <span className="gm-res-id">{entry.id}</span>
-                        <span className="gm-res-name">
-                          {entry.name} {entry.extra ? `(${entry.extra})` : ''}
-                        </span>
+                        <span className="gm-res-name">{entry.name}</span>
+                        {entry.extra && <span className="gm-star-badge">{entry.extra}</span>}
                       </button>
                     ))}
                   </div>
@@ -599,21 +656,51 @@ export const GmView: React.FC<GmViewProps> = ({
               </div>
               {discScope === 'single' && (
                 <>
-                  <input
-                    className="input"
-                    placeholder="搜索秘纹中文名或 ID..."
-                    value={discQuery}
-                    onChange={(e) => setDiscQuery(e.target.value)}
-                  />
+                  <div className="field-row" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div className="seg-group">
+                      <button
+                        className={`seg-btn ${discRarity === 'all' ? 'active' : ''}`}
+                        onClick={() => setDiscRarity('all')}
+                      >
+                        全部 ({discCounts.all})
+                      </button>
+                      <button
+                        className={`seg-btn ${discRarity === 5 ? 'active' : ''}`}
+                        onClick={() => setDiscRarity(5)}
+                      >
+                        5★ ({discCounts.s5})
+                      </button>
+                      <button
+                        className={`seg-btn ${discRarity === 4 ? 'active' : ''}`}
+                        onClick={() => setDiscRarity(4)}
+                      >
+                        4★ ({discCounts.s4})
+                      </button>
+                      <button
+                        className={`seg-btn ${discRarity === 3 ? 'active' : ''}`}
+                        onClick={() => setDiscRarity(3)}
+                      >
+                        3★ ({discCounts.s3})
+                      </button>
+                    </div>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 160 }}
+                      placeholder="搜索秘纹中文名或 ID..."
+                      value={discQuery}
+                      onChange={(e) => setDiscQuery(e.target.value)}
+                    />
+                  </div>
                   <div className="gm-result-list compact">
                     {discMatches.map((entry) => (
                       <button
                         key={entry.id}
-                        className={`gm-result-item ${selectedDisc?.id === entry.id ? 'selected' : ''}`}
+                        className={`gm-result-item ${entry.rarity ? `star-${entry.rarity}` : ''} ${selectedDisc?.id === entry.id ? 'selected' : ''}`}
                         onClick={() => setSelectedDisc(entry)}
                       >
                         <span className="gm-res-id">{entry.id}</span>
                         <span className="gm-res-name">{entry.name}</span>
+                        {entry.extra && <span className="gm-star-badge">{entry.extra}</span>}
                       </button>
                     ))}
                   </div>
