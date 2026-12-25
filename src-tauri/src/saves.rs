@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -188,31 +188,50 @@ pub fn create_save(
     )
 }
 
-pub fn create_rolling_auto_backup(cfg: &LauncherConfig) -> Result<Option<SaveSlotMeta>, String> {
+pub fn create_rolling_auto_backup(cfg: &LauncherConfig, kind: &str) -> Result<Option<SaveSlotMeta>, String> {
     let live_db = live_database_path(cfg);
     if !live_db.is_file() {
         return Ok(None);
     }
+    let (prefix, label, note, auto_kind) = if kind == "stop" {
+        (
+            "auto-stop",
+            format!("停服自动备份 {}", Local::now().format("%m-%d %H:%M")),
+            "停止服务端后自动生成".to_string(),
+            "stop".to_string(),
+        )
+    } else {
+        (
+            "auto-start",
+            format!("启动自动备份 {}", Local::now().format("%m-%d %H:%M")),
+            "启动服务端前自动生成".to_string(),
+            "start".to_string(),
+        )
+    };
+
     let meta = create_save_internal(
         cfg,
-        safe_slot_id("auto-start"),
-        format!("启动前自动备份 {}", Local::now().format("%m-%d %H:%M")),
-        "服务端启动前由 Nebula-launcher 自动生成".to_string(),
+        safe_slot_id(prefix),
+        label,
+        note,
         false,
         true,
-        Some("start".to_string()),
+        Some(auto_kind),
     )?;
 
-    // Prune oldest auto-start backups beyond max_auto_backups (never deletes manual saves)
+    // Prune oldest rolling auto backups ("start" / "stop") beyond max_auto_backups.
+    // Manual saves and "before-restore" safety snapshots are never pruned.
     let keep = cfg.max_auto_backups.max(1);
     if let Ok(list) = list_saves(cfg) {
-        let auto_starts: Vec<SaveSlotMeta> = list
+        let rolling: Vec<SaveSlotMeta> = list
             .slots
             .into_iter()
-            .filter(|s| s.is_auto && s.auto_kind.as_deref() == Some("start"))
+            .filter(|s| {
+                s.is_auto && matches!(s.auto_kind.as_deref(), Some("start") | Some("stop"))
+            })
             .collect();
-        if auto_starts.len() > keep {
-            for old in &auto_starts[keep..] {
+        if rolling.len() > keep {
+            for old in &rolling[keep..] {
                 let _ = delete_save(cfg, &old.id);
             }
         }
@@ -411,6 +430,7 @@ pub fn import_save_zip(cfg: &LauncherConfig, src_zip: &Path) -> Result<SaveSlotM
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn temp_cfg(tag: &str) -> (PathBuf, LauncherConfig) {
         let root = std::env::temp_dir().join(format!("nebula_saves_test_{}_{}", tag, std::process::id()));
@@ -463,23 +483,30 @@ mod tests {
     }
 
     #[test]
-    fn rolling_auto_backup_prunes_only_start_slots() {
+    fn rolling_auto_backup_prunes_start_and_stop_slots_only() {
         let (root, cfg) = temp_cfg("prune");
         let manual = create_save(&cfg, "KeepMe".into(), "".into(), false).unwrap();
 
-        for i in 0..4 {
-            fs::write(live_database_path(&cfg), format!("run-{}", i)).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            create_rolling_auto_backup(&cfg).unwrap();
+        for i in 0..2 {
+            fs::write(live_database_path(&cfg), format!("run-start-{}", i)).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            let m = create_rolling_auto_backup(&cfg, "start").unwrap().unwrap();
+            assert_eq!(m.auto_kind.as_deref(), Some("start"));
+        }
+        for i in 0..2 {
+            fs::write(live_database_path(&cfg), format!("run-stop-{}", i)).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            let m = create_rolling_auto_backup(&cfg, "stop").unwrap().unwrap();
+            assert_eq!(m.auto_kind.as_deref(), Some("stop"));
         }
 
         let list = list_saves(&cfg).unwrap();
-        let auto_starts: Vec<_> = list
+        let rolling: Vec<_> = list
             .slots
             .iter()
-            .filter(|s| s.auto_kind.as_deref() == Some("start"))
+            .filter(|s| matches!(s.auto_kind.as_deref(), Some("start") | Some("stop")))
             .collect();
-        assert_eq!(auto_starts.len(), 2);
+        assert_eq!(rolling.len(), 2);
         assert!(list.slots.iter().any(|s| s.id == manual.id));
 
         let _ = fs::remove_dir_all(&root);

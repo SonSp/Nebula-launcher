@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Play, Square, Sparkles, Radio, Loader2 } from 'lucide-react';
 import type { LaunchProgress, LogEntry, RuntimeStatus } from '../types';
 
@@ -11,6 +11,8 @@ interface StarTerminalPanelProps {
   onStopAll: () => void;
 }
 
+const LOG_TS_PREFIX = /^\[\d{2}:\d{2}:\d{2}\]\s*/;
+
 export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
   status,
   recentLogs,
@@ -20,11 +22,20 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
   onStopAll,
 }) => {
   const [clock, setClock] = useState(() => new Date());
+  const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const t = setInterval(() => setClock(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  const visibleLogs = recentLogs.slice(-14);
+
+  useEffect(() => {
+    if (logRef.current) {
+      logRef.current.scrollTop = logRef.current.scrollHeight;
+    }
+  }, [visibleLogs.length]);
 
   const anyBackendRunning = Boolean(status?.server.running || status?.proxy.running);
   const allReady = Boolean(status?.server.ready && status?.proxy.running);
@@ -47,10 +58,10 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
         <div className="phone-hero">
           <div className="hero-label">STELLA SORA · NEBULA</div>
           <div className="hero-title">
-            {allReady ? '私服已就绪' : anyBackendRunning ? '部分组件运行中' : '准备启程'}
+            {allReady ? '服务运行中' : anyBackendRunning ? '部分服务运行中' : '服务待机'}
           </div>
           <div className="hero-sub">
-            无黑框后台托管 · 关闭自动回收进程
+            后台进程托管 · 自动管理服务生命周期
           </div>
         </div>
 
@@ -70,7 +81,7 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
               2. Mitmproxy 代理
             </span>
             <span style={{ fontSize: 11, color: '#5c7199' }}>
-              {status?.proxy.running ? '拦截中' : '未启动'}
+              {status?.proxy.running ? '运行中' : '未启动'}
             </span>
           </div>
           <div className={`pipeline-item ${status?.game.running ? 'ok' : ''}`}>
@@ -84,34 +95,40 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
           </div>
         </div>
 
-        <div className="mini-log">
-          {recentLogs.length === 0 ? (
-            <div style={{ color: '#6e86b3', textAlign: 'center', margin: 'auto' }}>
-              <Sparkles size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-              等待日志流...
-            </div>
-          ) : (
-            recentLogs.slice(-6).map((l) => (
-              <div
-                key={l.id}
-                className="mini-log-line"
-                style={{
-                  color:
-                    l.level === 'error'
-                      ? '#ff8e9e'
-                      : l.level === 'warn'
-                      ? '#ffd37d'
-                      : l.level === 'gm'
-                      ? '#5ef2e3'
-                      : l.level === 'system'
-                      ? '#96c2ff'
-                      : '#d6e4ff',
-                }}
-              >
-                [{l.timestamp}] {l.text}
+        <div className="mini-log-wrap">
+          <div className="mini-log-hdr">运行日志预览</div>
+          <div className="mini-log" ref={logRef}>
+            {visibleLogs.length === 0 ? (
+              <div style={{ color: '#6e86b3', textAlign: 'center', margin: 'auto' }}>
+                <Sparkles size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                等待日志输出
               </div>
-            ))
-          )}
+            ) : (
+              visibleLogs.map((l) => {
+                const body = l.text.replace(LOG_TS_PREFIX, '');
+                return (
+                  <div
+                    key={l.id}
+                    className="mini-log-line"
+                    style={{
+                      color:
+                        l.level === 'error'
+                          ? '#ff8e9e'
+                          : l.level === 'warn'
+                          ? '#ffd37d'
+                          : l.level === 'gm'
+                          ? '#5ef2e3'
+                          : l.level === 'system'
+                          ? '#96c2ff'
+                          : '#d6e4ff',
+                    }}
+                  >
+                    [{l.timestamp}] {body}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
 
         {progress && (
@@ -123,7 +140,7 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
         {anyBackendRunning && !busy ? (
           <button className="cta-launch stop" onClick={onStopAll}>
             <Square size={16} fill="currentColor" />
-            安全停止全部
+            停止全部服务
           </button>
         ) : (
           <button className="cta-launch" disabled={busy} onClick={onLaunchAll}>
@@ -131,6 +148,8 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
             {busy ? '正在启动...' : '一键启动'}
           </button>
         )}
+
+        <div className="phone-home-bar" />
       </div>
     </aside>
   );

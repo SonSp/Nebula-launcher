@@ -100,7 +100,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {status?.server.ready ? '运行中' : status?.server.running ? '启动中' : '已停止'}
                   </span>
                 </div>
-                <div className="module-desc">无窗托管 {config.serverJar}，自动热应用 .new 补丁包</div>
+                <div className="module-desc">服务核心：{config.serverJar}</div>
               </div>
             </div>
             <div className="module-actions">
@@ -153,7 +153,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {status?.proxy.running ? '拦截中' : '已停止'}
                   </span>
                 </div>
-                <div className="module-desc">local:xtlr.exe 进程劫持 · 自动校验 CA 证书与 ProxyOverride</div>
+                <div className="module-desc">进程定向代理：local:xtlr.exe</div>
               </div>
             </div>
             <div className="module-actions">
@@ -210,7 +210,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {status?.game.running ? '运行中' : '未启动'}
                   </span>
                 </div>
-                <div className="module-desc">以普通桌面权限直启 xtlr.exe（绕过启动器与系统代理）</div>
+                <div className="module-desc">启动游戏客户端：xtlr.exe</div>
               </div>
             </div>
             <div className="module-actions">
@@ -233,7 +233,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="module-meta">
             <span className="meta-chip">PID: {status?.game.pid ?? '—'}</span>
-            <span className="meta-chip">模式: NO_PROXY + 降权直启</span>
+            <span className="meta-chip">模式: 直启模式</span>
           </div>
         </div>
 

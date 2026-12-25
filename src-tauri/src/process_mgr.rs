@@ -303,14 +303,14 @@ pub fn start_server(app: &AppHandle, state: &SharedState) -> Result<(), String> 
 
     // Rolling auto-backup BEFORE starting Java so database.mv is unlocked and consistent
     if cfg.auto_backup_on_start {
-        match saves::create_rolling_auto_backup(&cfg) {
+        match saves::create_rolling_auto_backup(&cfg, "start") {
             Ok(Some(meta)) => {
                 let mut g = state.lock().unwrap();
                 g.push_log(
                     Some(app),
                     "server",
                     "system",
-                    format!("[Launcher] 已自动备份启动前存档: {}", meta.name),
+                    format!("[Launcher] 已生成启动前自动备份: {}", meta.name),
                 );
             }
             Ok(None) => {}
@@ -366,7 +366,7 @@ pub fn start_server(app: &AppHandle, state: &SharedState) -> Result<(), String> 
             Some(app),
             "server",
             "system",
-            format!("[Launcher] 已无窗启动 Nebula 服务端 (PID: {}, JAR: {})", pid, jar_name),
+            format!("[Launcher] 已启动 Nebula 服务端 (PID: {}, JAR: {})", pid, jar_name),
         );
     }
 
@@ -379,11 +379,11 @@ pub fn start_server(app: &AppHandle, state: &SharedState) -> Result<(), String> 
     Ok(())
 }
 
-pub fn stop_server(app: &AppHandle, state: &SharedState) -> Result<(), String> {
-    let maybe_proc = {
+pub fn stop_server(app: &AppHandle, state: &SharedState, allow_auto_backup: bool) -> Result<(), String> {
+    let (maybe_proc, cfg) = {
         let mut g = state.lock().unwrap();
         g.refresh_exited();
-        g.server.take()
+        (g.server.take(), g.config.clone())
     };
 
     let Some(mut proc) = maybe_proc else {
@@ -396,7 +396,7 @@ pub fn stop_server(app: &AppHandle, state: &SharedState) -> Result<(), String> {
             Some(app),
             "server",
             "system",
-            format!("[Launcher] 正在安全停止 Nebula 服务端 (PID: {})...", proc.pid),
+            format!("[Launcher] 正在停止 Nebula 服务端 (PID: {})...", proc.pid),
         );
     }
 
@@ -421,13 +421,39 @@ pub fn stop_server(app: &AppHandle, state: &SharedState) -> Result<(), String> {
         let _ = proc.child.wait();
     }
 
-    let mut g = state.lock().unwrap();
-    g.push_log(
-        Some(app),
-        "server",
-        "system",
-        "[Launcher] Nebula 服务端已完全停止，database.mv 锁已释放。".to_string(),
-    );
+    {
+        let mut g = state.lock().unwrap();
+        g.push_log(
+            Some(app),
+            "server",
+            "system",
+            "[Launcher] Nebula 服务端已停止。".to_string(),
+        );
+    }
+
+    if allow_auto_backup && cfg.auto_backup_on_stop {
+        match saves::create_rolling_auto_backup(&cfg, "stop") {
+            Ok(Some(meta)) => {
+                let mut g = state.lock().unwrap();
+                g.push_log(
+                    Some(app),
+                    "server",
+                    "system",
+                    format!("[Launcher] 已生成停服自动备份: {}", meta.name),
+                );
+            }
+            Ok(None) => {}
+            Err(e) => {
+                let mut g = state.lock().unwrap();
+                g.push_log(
+                    Some(app),
+                    "server",
+                    "warn",
+                    format!("[Launcher] 停服自动备份跳过: {}", e),
+                );
+            }
+        }
+    }
     Ok(())
 }
 
@@ -581,7 +607,7 @@ pub fn start_proxy(app: &AppHandle, state: &SharedState) -> Result<(), String> {
             Some(app),
             "proxy",
             "system",
-            format!("[Launcher] 已无窗启动 Mitmproxy local:xtlr.exe (PID: {})", pid),
+            format!("[Launcher] 已启动 Mitmproxy 代理 (PID: {})", pid),
         );
     }
 
@@ -641,7 +667,7 @@ pub fn start_game(app: &AppHandle, state: &SharedState) -> Result<u32, String> {
         format!(
             "[Launcher] 已启动游戏客户端 xtlr.exe (PID: {}, {})",
             pid,
-            if de_elevated { "普通桌面权限" } else { "回退直接启动" }
+            if de_elevated { "标准权限" } else { "默认权限" }
         ),
     );
     Ok(pid)
@@ -736,7 +762,7 @@ pub fn launch_all(app: &AppHandle, state: &SharedState) -> Result<(), String> {
     }
 
     // 3. Launch Game Client (de-elevated with NO_PROXY)
-    emit("game", "正在以普通权限启动星塔旅人客户端...", false, None);
+    emit("game", "正在启动游戏客户端...", false, None);
     if win_proc::find_running_process_pid("xtlr.exe").is_none() {
         if let Err(e) = start_game(app, state) {
             emit("game", &e, true, Some(e.clone()));
@@ -750,6 +776,6 @@ pub fn launch_all(app: &AppHandle, state: &SharedState) -> Result<(), String> {
 
 pub fn stop_all(app: &AppHandle, state: &SharedState) -> Result<(), String> {
     let _ = stop_proxy(app, state);
-    let _ = stop_server(app, state);
+    let _ = stop_server(app, state, true);
     Ok(())
 }

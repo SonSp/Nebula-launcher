@@ -66,6 +66,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         wallpaperOpacity: lCfg.wallpaperOpacity,
         closeToTray: lCfg.closeToTray,
         autoBackupOnStart: lCfg.autoBackupOnStart,
+        autoBackupOnStop: lCfg.autoBackupOnStop,
         maxAutoBackups: lCfg.maxAutoBackups,
       });
       onNotify('已重新自动探测本机路径（请点击保存生效）');
@@ -399,18 +400,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </label>
               <label className="toggle-item">
-                <span>每次启动服务端前自动备份存档</span>
+                <span>启动服务端前自动备份</span>
                 <input
                   type="checkbox"
                   checked={lCfg.autoBackupOnStart}
                   onChange={(e) => setLCfg({ ...lCfg, autoBackupOnStart: e.target.checked })}
                 />
               </label>
+              <label className="toggle-item">
+                <span>停止服务端时自动备份</span>
+                <input
+                  type="checkbox"
+                  checked={lCfg.autoBackupOnStop}
+                  onChange={(e) => setLCfg({ ...lCfg, autoBackupOnStop: e.target.checked })}
+                />
+              </label>
             </div>
 
             <div className="form-grid">
               <div className="field full">
-                <label>自定义本地背景图（仅本机读取，不入仓库）</label>
+                <label>自定义背景图片</label>
                 <div className="field-row">
                   <input
                     className="input"
@@ -463,7 +472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div className="field">
-                <label>滚动自动备份保留数量</label>
+                <label>自动备份保留数量</label>
                 <input
                   className="input"
                   type="number"

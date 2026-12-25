@@ -134,7 +134,7 @@ export default function App() {
     }
   };
 
-  const combinedRecent = [...serverLogs.slice(-4), ...proxyLogs.slice(-4)].sort(
+  const combinedRecent = [...serverLogs.slice(-10), ...proxyLogs.slice(-10)].sort(
     (a, b) => a.id - b.id
   );
 
@@ -193,7 +193,7 @@ export default function App() {
 
           <div className="nav-right-hint">
             <Sparkles size={13} color="#0ca99c" />
-            <span>管理员单次提权 · 游戏降权直启</span>
+            <span>Nebula 控制中心</span>
           </div>
         </nav>
 

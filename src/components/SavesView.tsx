@@ -189,7 +189,11 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
                 </span>
                 <span className={`save-tag ${slot.isAuto ? 'auto' : ''}`}>
                   {slot.autoKind === 'before-restore'
-                    ? '保护备份'
+                    ? '还原保护'
+                    : slot.autoKind === 'stop'
+                    ? '停服备份'
+                    : slot.autoKind === 'start'
+                    ? '启动备份'
                     : slot.isAuto
                     ? '自动备份'
                     : '手动存档'}
@@ -270,7 +274,7 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
             </label>
             {serverRunning && (
               <div style={{ fontSize: 12, color: '#b86f09', background: '#fff7e6', padding: '7px 10px', borderRadius: 8 }}>
-                检测到服务端正在运行，点击确定后会自动「安全停服 → 备份 → 自动重开」（约 10 秒）。
+                服务端运行中，将执行「停止服务 → 备份 → 重启服务」。
               </div>
             )}
             <div className="modal-actions">
@@ -304,7 +308,7 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
             )}
             {serverRunning && (
               <div style={{ fontSize: 12, color: '#b86f09', background: '#fff7e6', padding: '7px 10px', borderRadius: 8 }}>
-                服务端运行中：将自动「停服 → 保护备份 → 校验还原 → 重开服务端」。
+                服务端运行中，将执行「停止服务 → 保护备份 → 校验还原 → 重启服务」。
               </div>
             )}
             <div className="modal-actions">

@@ -15,6 +15,10 @@ pub struct GmPreset {
     pub description: String,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherConfig {
@@ -28,6 +32,8 @@ pub struct LauncherConfig {
     pub saves_dir: String,
     pub close_to_tray: bool,
     pub auto_backup_on_start: bool,
+    #[serde(default = "default_true")]
+    pub auto_backup_on_stop: bool,
     pub max_auto_backups: usize,
     pub wallpaper_path: Option<String>,
     pub wallpaper_blur: u32,
@@ -48,6 +54,7 @@ impl Default for LauncherConfig {
             saves_dir: String::new(),
             close_to_tray: true,
             auto_backup_on_start: true,
+            auto_backup_on_stop: true,
             max_auto_backups: 5,
             wallpaper_path: None,
             wallpaper_blur: 6,

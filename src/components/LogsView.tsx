@@ -141,19 +141,22 @@ export const LogsView: React.FC<LogsViewProps> = ({
             暂无匹配的日志记录
           </div>
         ) : (
-          filtered.map((l) => (
-            <div key={l.id} className={`log-row ${l.level}`}>
-              <span className="log-ts">[{l.timestamp}]</span>
-              <span className="log-msg">{l.text}</span>
-            </div>
-          ))
+          filtered.map((l) => {
+            const body = l.text.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+            return (
+              <div key={l.id} className={`log-row ${l.level}`}>
+                <span className="log-ts">[{l.timestamp}]</span>
+                <span className="log-msg">{body}</span>
+              </div>
+            );
+          })
         )}
       </div>
 
       {channel === 'server' && (
         <div className="gm-bar">
           <div className="gm-presets">
-            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#253c6b' }}>GM 命令入口：</span>
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#253c6b' }}>GM 命令：</span>
             {gmPresets.map((p) => (
               <button
                 key={p.command}
@@ -165,9 +168,6 @@ export const LogsView: React.FC<LogsViewProps> = ({
                 {p.label}
               </button>
             ))}
-            <span style={{ fontSize: 11, color: '#5c7199', marginLeft: 'auto' }}>
-              后续可在此扩展常用 GM 宏按钮
-            </span>
           </div>
           <div className="field-row">
             <input

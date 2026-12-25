@@ -12,7 +12,7 @@ if /I "%~1"=="--nopause" set "NOPAUSE=1"
 :: Auto-enable local proxy 127.0.0.1:7890 if listening
 powershell -NoProfile -Command "$t = New-Object System.Net.Sockets.TcpClient; try { $t.Connect('127.0.0.1', 7890); $t.Close(); exit 0 } catch { exit 1 }"
 if %errorlevel%==0 (
-    echo [构建] 检测到 127.0.0.1:7890 在线，已为 pnpm / cargo 启用本地代理。
+    echo [构建] 检测到 127.0.0.1:7890 在线，已为依赖下载启用本地代理。
     set "HTTP_PROXY=http://127.0.0.1:7890"
     set "HTTPS_PROXY=http://127.0.0.1:7890"
     set "NO_PROXY=127.0.0.1,localhost"
@@ -52,8 +52,13 @@ if %errorlevel% neq 0 (
 set "BUILT_EXE=%SCRIPT_DIR%src-tauri\target\release\nebula-launcher.exe"
 set "DEST_EXE=%PROJECT_ROOT%\Nebula-launcher.exe"
 if exist "%BUILT_EXE%" (
-    copy /y "%BUILT_EXE%" "%DEST_EXE%" >nul
-    echo [完成] 已部署到 %DEST_EXE%
+    copy /y "%BUILT_EXE%" "%DEST_EXE%" >nul 2>&1
+    if %errorlevel%==0 (
+        echo [完成] 已部署到 %DEST_EXE%
+    ) else (
+        copy /y "%BUILT_EXE%" "%DEST_EXE%.new" >nul
+        echo [提示] 目标文件正在运行，已暂存新版本至 %DEST_EXE%.new，退出旧版启动器后替换即可。
+    )
 ) else (
     echo [错误] 未找到编译产物: %BUILT_EXE%
     if "%NOPAUSE%"=="0" pause

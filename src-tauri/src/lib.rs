@@ -98,7 +98,7 @@ async fn start_server(app: AppHandle, state: State<'_, SharedState>) -> Result<(
 #[tauri::command]
 async fn stop_server(app: AppHandle, state: State<'_, SharedState>) -> Result<(), String> {
     let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || process_mgr::stop_server(&app, &st))
+    tauri::async_runtime::spawn_blocking(move || process_mgr::stop_server(&app, &st, true))
         .await
         .map_err(|e| format!("任务执行异常: {}", e))?
 }
@@ -107,7 +107,7 @@ async fn stop_server(app: AppHandle, state: State<'_, SharedState>) -> Result<()
 async fn restart_server(app: AppHandle, state: State<'_, SharedState>) -> Result<(), String> {
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        process_mgr::stop_server(&app, &st)?;
+        process_mgr::stop_server(&app, &st, true)?;
         process_mgr::start_server(&app, &st)
     })
     .await
@@ -230,7 +230,7 @@ async fn create_save(
             return Err("SERVER_RUNNING".to_string());
         }
         if was_running {
-            process_mgr::stop_server(&app, &st)?;
+            process_mgr::stop_server(&app, &st, false)?;
         }
         let result = saves::create_save(&cfg, name, note, include_config);
         if was_running {
@@ -260,7 +260,7 @@ async fn restore_save(
             return Err("SERVER_RUNNING".to_string());
         }
         if was_running {
-            process_mgr::stop_server(&app, &st)?;
+            process_mgr::stop_server(&app, &st, false)?;
         }
         let result = saves::restore_save(&cfg, &slot_id, restore_config);
         if was_running {

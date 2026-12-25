@@ -15,6 +15,7 @@ export interface LauncherConfig {
   savesDir: string;
   closeToTray: boolean;
   autoBackupOnStart: boolean;
+  autoBackupOnStop: boolean;
   maxAutoBackups: number;
   wallpaperPath: string | null;
   wallpaperBlur: number;
