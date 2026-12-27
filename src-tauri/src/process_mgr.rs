@@ -158,73 +158,68 @@ impl ProcessManager {
             let _ = handle.emit("log-line", &entry);
         }
     }
+}
 
-    pub fn status(&mut self) -> RuntimeStatus {
-        self.refresh_exited();
+pub type SharedState = Arc<Mutex<ProcessManager>>;
 
-        let (http_port, db_port) = config::read_server_config_from_path(&config::server_config_path(&self.config))
-            .map(|c| (c.http_port, c.db_port))
-            .unwrap_or((80, 27017));
-
-        let game_exe_name = config::game_exe_filename(&self.config);
-        let server_pid = self.server.as_ref().map(|p| p.pid);
-        let network = win_proc::inspect_network(
-            http_port,
-            db_port,
-            server_pid,
-            &game_exe_name,
-            self.cert_trusted,
-        );
-
-        let server_status = match &self.server {
-            Some(p) => ModuleStatus {
-                running: true,
-                ready: p.ready || network.http.healthy,
-                pid: Some(p.pid),
-                uptime_secs: p.started_at.elapsed().as_secs(),
-            },
-            None => ModuleStatus {
-                running: false,
-                ready: false,
-                pid: None,
-                uptime_secs: 0,
-            },
+/// Collects runtime status without holding the ProcessManager mutex during
+/// disk/registry/subprocess/TCP inspection so the UI thread stays responsive.
+pub fn collect_status(state: &SharedState) -> RuntimeStatus {
+    let (cfg, server_pid, server_ready, server_uptime, proxy_pid, proxy_ready, proxy_uptime, cert_trusted) = {
+        let mut g = state.lock().unwrap();
+        g.refresh_exited();
+        let (sp, sr, su) = match &g.server {
+            Some(p) => (Some(p.pid), p.ready, p.started_at.elapsed().as_secs()),
+            None => (None, false, 0),
         };
-
-        let proxy_status = match &self.proxy {
-            Some(p) => ModuleStatus {
-                running: true,
-                ready: p.ready,
-                pid: Some(p.pid),
-                uptime_secs: p.started_at.elapsed().as_secs(),
-            },
-            None => ModuleStatus {
-                running: false,
-                ready: false,
-                pid: None,
-                uptime_secs: 0,
-            },
+        let (pp, pr, pu) = match &g.proxy {
+            Some(p) => (Some(p.pid), p.ready, p.started_at.elapsed().as_secs()),
+            None => (None, false, 0),
         };
+        (g.config.clone(), sp, sr, su, pp, pr, pu, g.cert_trusted)
+    };
 
-        let active_game_pid = network.external_game_pid;
-        self.game_pid = active_game_pid;
-        let game_status = ModuleStatus {
+    let (http_port, db_port) = config::read_server_config_from_path(&config::server_config_path(&cfg))
+        .map(|c| (c.http_port, c.db_port))
+        .unwrap_or((80, 27017));
+
+    let game_exe_name = config::game_exe_filename(&cfg);
+    let network = win_proc::inspect_network(
+        http_port,
+        db_port,
+        server_pid,
+        &game_exe_name,
+        cert_trusted,
+    );
+
+    let active_game_pid = network.external_game_pid;
+    {
+        let mut g = state.lock().unwrap();
+        g.game_pid = active_game_pid;
+    }
+
+    RuntimeStatus {
+        server: ModuleStatus {
+            running: server_pid.is_some(),
+            ready: server_pid.is_some() && (server_ready || network.http.healthy),
+            pid: server_pid,
+            uptime_secs: server_uptime,
+        },
+        proxy: ModuleStatus {
+            running: proxy_pid.is_some(),
+            ready: proxy_pid.is_some() && proxy_ready,
+            pid: proxy_pid,
+            uptime_secs: proxy_uptime,
+        },
+        game: ModuleStatus {
             running: active_game_pid.is_some(),
             ready: active_game_pid.is_some(),
             pid: active_game_pid,
             uptime_secs: 0,
-        };
-
-        RuntimeStatus {
-            server: server_status,
-            proxy: proxy_status,
-            game: game_status,
-            network,
-        }
+        },
+        network,
     }
 }
-
-pub type SharedState = Arc<Mutex<ProcessManager>>;
 
 fn classify_log_level(line: &str, is_stderr: bool) -> &'static str {
     let lower = line.to_lowercase();

@@ -29,13 +29,17 @@ fn save_launcher_config(state: State<'_, SharedState>, cfg: LauncherConfig) -> R
 }
 
 #[tauri::command]
-fn auto_detect_launcher_config(existing_root: Option<String>) -> LauncherConfig {
-    config::auto_detect_config(existing_root.as_deref())
+async fn auto_detect_launcher_config(existing_root: Option<String>) -> Result<LauncherConfig, String> {
+    tauri::async_runtime::spawn_blocking(move || config::auto_detect_config(existing_root.as_deref()))
+        .await
+        .map_err(|e| format!("任务执行异常: {}", e))
 }
 
 #[tauri::command]
-fn read_wallpaper_data_url(path: String) -> Result<String, String> {
-    config::read_wallpaper_data_url(&path)
+async fn read_wallpaper_data_url(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || config::read_wallpaper_data_url(&path))
+        .await
+        .map_err(|e| format!("任务执行异常: {}", e))?
 }
 
 #[tauri::command]
@@ -65,8 +69,11 @@ fn save_server_config(
 // --- Process & monitoring commands ---
 
 #[tauri::command]
-fn get_runtime_status(state: State<'_, SharedState>) -> RuntimeStatus {
-    state.lock().unwrap().status()
+async fn get_runtime_status(state: State<'_, SharedState>) -> Result<RuntimeStatus, String> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || process_mgr::collect_status(&st))
+        .await
+        .map_err(|e| format!("任务执行异常: {}", e))
 }
 
 #[tauri::command]
@@ -117,13 +124,17 @@ async fn restart_server(app: AppHandle, state: State<'_, SharedState>) -> Result
 }
 
 #[tauri::command]
-fn get_gm_catalog(state: State<'_, SharedState>, lang: Option<String>) -> GmCatalog {
+async fn get_gm_catalog(state: State<'_, SharedState>, lang: Option<String>) -> Result<GmCatalog, String> {
     let cfg = state.lock().unwrap().config.clone();
-    let effective = lang
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(&cfg.ui_language);
-    catalog::load_gm_catalog(&cfg, Some(effective))
+    tauri::async_runtime::spawn_blocking(move || {
+        let effective = lang
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&cfg.ui_language);
+        catalog::load_gm_catalog(&cfg, Some(effective))
+    })
+    .await
+    .map_err(|e| format!("任务执行异常: {}", e))
 }
 
 #[tauri::command]
@@ -301,9 +312,11 @@ fn open_folder(path: String) -> Result<(), String> {
 // --- Save / Load commands ---
 
 #[tauri::command]
-fn list_saves(state: State<'_, SharedState>) -> Result<SavesListResponse, String> {
+async fn list_saves(state: State<'_, SharedState>) -> Result<SavesListResponse, String> {
     let cfg = state.lock().unwrap().config.clone();
-    saves::list_saves(&cfg)
+    tauri::async_runtime::spawn_blocking(move || saves::list_saves(&cfg))
+        .await
+        .map_err(|e| format!("任务执行异常: {}", e))?
 }
 
 #[tauri::command]
@@ -385,19 +398,23 @@ fn delete_save(state: State<'_, SharedState>, slot_id: String) -> Result<(), Str
 }
 
 #[tauri::command]
-fn export_save_zip(
+async fn export_save_zip(
     state: State<'_, SharedState>,
     slot_id: String,
     dest_path: String,
 ) -> Result<(), String> {
     let cfg = state.lock().unwrap().config.clone();
-    saves::export_save_zip(&cfg, &slot_id, Path::new(&dest_path))
+    tauri::async_runtime::spawn_blocking(move || saves::export_save_zip(&cfg, &slot_id, Path::new(&dest_path)))
+        .await
+        .map_err(|e| format!("任务执行异常: {}", e))?
 }
 
 #[tauri::command]
-fn import_save_zip(state: State<'_, SharedState>, src_path: String) -> Result<SaveSlotMeta, String> {
+async fn import_save_zip(state: State<'_, SharedState>, src_path: String) -> Result<SaveSlotMeta, String> {
     let cfg = state.lock().unwrap().config.clone();
-    saves::import_save_zip(&cfg, Path::new(&src_path))
+    tauri::async_runtime::spawn_blocking(move || saves::import_save_zip(&cfg, Path::new(&src_path)))
+        .await
+        .map_err(|e| format!("任务执行异常: {}", e))?
 }
 
 fn setup_tray(app: &AppHandle, shared: SharedState, ui_lang: &str) -> tauri::Result<()> {

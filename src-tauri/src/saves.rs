@@ -167,16 +167,18 @@ fn copy_file_via_vss(src: &Path, dst: &Path) -> Result<(), String> {
         .map(|_| ())
         .map_err(|e| format!("从 VSS 快照复制失败: {}", e));
 
-    // Always clean up the temporary shadow copy
+    // Clean up temporary shadow copy asynchronously so GM command returns promptly
     if !shadow_id.is_empty() {
         let id_esc = shadow_id.replace('\'', "''");
-        let ps_delete = format!(
-            "Get-CimInstance Win32_ShadowCopy | Where-Object {{ $_.ID -eq '{id_esc}' }} | Remove-CimInstance -ErrorAction SilentlyContinue"
-        );
-        let _ = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", &ps_delete])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
+        std::thread::spawn(move || {
+            let ps_delete = format!(
+                "Get-CimInstance Win32_ShadowCopy | Where-Object {{ $_.ID -eq '{id_esc}' }} | Remove-CimInstance -ErrorAction SilentlyContinue"
+            );
+            let _ = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-Command", &ps_delete])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+        });
     }
 
     copy_res
