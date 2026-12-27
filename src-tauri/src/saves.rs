@@ -117,24 +117,115 @@ pub fn list_saves(cfg: &LauncherConfig) -> Result<SavesListResponse, String> {
     Ok(SavesListResponse { live, slots })
 }
 
+fn split_volume_and_relpath(path: &Path) -> Result<(String, String), String> {
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let s = canonical.to_string_lossy();
+    let stripped = s.strip_prefix(r"\\?\").unwrap_or(&s);
+    let bytes = stripped.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && (bytes[2] == b'\\' || bytes[2] == b'/') {
+        let vol = format!("{}:\\", stripped.chars().next().unwrap().to_ascii_uppercase());
+        let rel = stripped[3..].replace('/', "\\");
+        return Ok((vol, rel));
+    }
+    Err(format!("无法从路径解析卷标: {}", stripped))
+}
+
+#[cfg(target_os = "windows")]
+fn copy_file_via_vss(src: &Path, dst: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let (volume, rel_path) = split_volume_and_relpath(src)?;
+    let vol_esc = volume.replace('\'', "''");
+    let ps_create = format!(
+        "$ErrorActionPreference='Stop'; $r=Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{{ Volume='{vol_esc}'; Context='ClientAccessible' }}; if ($r.ReturnValue -ne 0 -or -not $r.ShadowID) {{ throw ('VSS ReturnValue=' + $r.ReturnValue) }}; $s=Get-CimInstance Win32_ShadowCopy | Where-Object {{ $_.ID -eq $r.ShadowID }}; if (-not $s) {{ throw 'Shadow copy not found' }}; Write-Output ($s.ID + '|' + $s.DeviceObject)"
+    );
+
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &ps_create])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("调用 VSS 快照失败: {}", e))?;
+
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!("创建卷影快照 (VSS) 失败: {}", err));
+    }
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout
+        .lines()
+        .rev()
+        .find(|l| l.contains('|'))
+        .ok_or_else(|| "VSS 返回信息格式异常".to_string())?;
+    let mut parts = line.splitn(2, '|');
+    let shadow_id = parts.next().unwrap_or("").trim().to_string();
+    let device_obj = parts.next().unwrap_or("").trim().to_string();
+
+    let shadow_src = format!("{}\\{}", device_obj.trim_end_matches('\\'), rel_path);
+    let copy_res = fs::copy(&shadow_src, dst)
+        .map(|_| ())
+        .map_err(|e| format!("从 VSS 快照复制失败: {}", e));
+
+    // Always clean up the temporary shadow copy
+    if !shadow_id.is_empty() {
+        let id_esc = shadow_id.replace('\'', "''");
+        let ps_delete = format!(
+            "Get-CimInstance Win32_ShadowCopy | Where-Object {{ $_.ID -eq '{id_esc}' }} | Remove-CimInstance -ErrorAction SilentlyContinue"
+        );
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &ps_delete])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+
+    copy_res
+}
+
+fn is_win_lock_error(err: &io::Error) -> bool {
+    matches!(err.raw_os_error(), Some(32) | Some(33))
+}
+
 fn copy_file_shared(src: &Path, dst: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let mut reader = {
+    let open_res = {
         use std::os::windows::fs::OpenOptionsExt;
         // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
         fs::OpenOptions::new()
             .read(true)
             .share_mode(0x01 | 0x02 | 0x04)
             .open(src)
-            .map_err(|e| format!("打开 {} 失败: {}", src.display(), e))?
     };
     #[cfg(not(target_os = "windows"))]
-    let mut reader = File::open(src).map_err(|e| format!("打开 {} 失败: {}", src.display(), e))?;
+    let open_res = File::open(src);
 
-    let mut writer = File::create(dst).map_err(|e| format!("创建 {} 失败: {}", dst.display(), e))?;
-    io::copy(&mut reader, &mut writer).map_err(|e| format!("复制文件失败: {}", e))?;
-    writer.flush().map_err(|e| format!("刷新文件失败: {}", e))?;
-    Ok(())
+    match open_res {
+        Ok(mut reader) => {
+            let mut writer = File::create(dst).map_err(|e| format!("创建 {} 失败: {}", dst.display(), e))?;
+            match io::copy(&mut reader, &mut writer) {
+                Ok(_) => {
+                    writer.flush().map_err(|e| format!("刷新文件失败: {}", e))?;
+                    Ok(())
+                }
+                Err(e) => {
+                    drop(writer);
+                    drop(reader);
+                    #[cfg(target_os = "windows")]
+                    if is_win_lock_error(&e) {
+                        return copy_file_via_vss(src, dst);
+                    }
+                    Err(format!("复制文件失败: {}", e))
+                }
+            }
+        }
+        Err(e) => {
+            #[cfg(target_os = "windows")]
+            if is_win_lock_error(&e) {
+                return copy_file_via_vss(src, dst);
+            }
+            Err(format!("打开 {} 失败: {}", src.display(), e))
+        }
+    }
 }
 
 fn create_save_internal(
@@ -154,36 +245,43 @@ fn create_save_internal(
     let slot_dir = root.join(&id);
     fs::create_dir_all(&slot_dir).map_err(|e| format!("创建存档目录失败: {}", e))?;
 
-    let dst_db = slot_dir.join("database.mv");
-    copy_file_shared(&live_db, &dst_db).map_err(|e| format!("备份 database.mv 失败: {}", e))?;
-    let size_bytes = fs::metadata(&dst_db).map(|m| m.len()).unwrap_or(0);
-    let sha256 = compute_sha256(&dst_db)?;
+    let result = (|| -> Result<SaveSlotMeta, String> {
+        let dst_db = slot_dir.join("database.mv");
+        copy_file_shared(&live_db, &dst_db).map_err(|e| format!("备份 database.mv 失败: {}", e))?;
+        let size_bytes = fs::metadata(&dst_db).map(|m| m.len()).unwrap_or(0);
+        let sha256 = compute_sha256(&dst_db)?;
 
-    let mut actually_has_config = false;
-    if include_config {
-        let live_cfg = server_config_path(cfg);
-        if live_cfg.is_file() {
-            fs::copy(&live_cfg, slot_dir.join("config.json"))
-                .map_err(|e| format!("备份 config.json 失败: {}", e))?;
-            actually_has_config = true;
+        let mut actually_has_config = false;
+        if include_config {
+            let live_cfg = server_config_path(cfg);
+            if live_cfg.is_file() {
+                fs::copy(&live_cfg, slot_dir.join("config.json"))
+                    .map_err(|e| format!("备份 config.json 失败: {}", e))?;
+                actually_has_config = true;
+            }
         }
+
+        let meta = SaveSlotMeta {
+            id,
+            name,
+            note,
+            created_at: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+            size_bytes,
+            sha256,
+            includes_config: actually_has_config,
+            is_auto,
+            auto_kind,
+        };
+
+        let meta_json = serde_json::to_string_pretty(&meta).map_err(|e| format!("序列化存档元数据失败: {}", e))?;
+        fs::write(slot_dir.join("meta.json"), meta_json).map_err(|e| format!("写入 meta.json 失败: {}", e))?;
+        Ok(meta)
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&slot_dir);
     }
-
-    let meta = SaveSlotMeta {
-        id,
-        name,
-        note,
-        created_at: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-        size_bytes,
-        sha256,
-        includes_config: actually_has_config,
-        is_auto,
-        auto_kind,
-    };
-
-    let meta_json = serde_json::to_string_pretty(&meta).map_err(|e| format!("序列化存档元数据失败: {}", e))?;
-    fs::write(slot_dir.join("meta.json"), meta_json).map_err(|e| format!("写入 meta.json 失败: {}", e))?;
-    Ok(meta)
+    result
 }
 
 pub fn create_save(
@@ -564,5 +662,12 @@ mod tests {
         assert!(list.slots.iter().any(|s| s.id == pre.id));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn split_volume_and_relpath_parses_windows_drive_path() {
+        let (vol, rel) = split_volume_and_relpath(Path::new(r"F:\Game\Example\server\data\database.mv")).unwrap();
+        assert_eq!(vol, "F:\\");
+        assert_eq!(rel, r"Game\Example\server\data\database.mv");
     }
 }

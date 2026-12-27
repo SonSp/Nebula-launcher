@@ -546,7 +546,7 @@ select {
   transition: all 0.15s ease;
   white-space: nowrap;
 }
-.btn:hover:not(:disabled) {
+.btn:not(.primary):not(.navy):not(.danger):hover:not(:disabled) {
   border-color: var(--mint);
   background: #f3fffd;
 }
@@ -561,12 +561,19 @@ select {
   box-shadow: 0 4px 12px rgba(24, 212, 196, 0.3);
 }
 .btn.primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--mint) 0%, var(--mint-dark) 100%);
+  color: #fff;
   filter: brightness(1.06);
 }
 .btn.navy {
   background: linear-gradient(135deg, var(--navy) 0%, var(--navy-soft) 100%);
   color: #fff;
   border: none;
+}
+.btn.navy:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-soft) 100%);
+  color: #fff;
+  filter: brightness(1.08);
 }
 .btn.danger {
   background: #fff2f4;
