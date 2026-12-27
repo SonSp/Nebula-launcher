@@ -1,6 +1,6 @@
 [package]
 name = "nebula-launcher"
-version = "0.2.0"
+version = "0.2.1"
 description = "Stella Sora / Nebula Local Server Control Center"
 authors = ["SonSp"]
 license = "GPL-3.0"
