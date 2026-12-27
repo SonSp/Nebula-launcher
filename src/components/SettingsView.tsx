@@ -68,6 +68,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         wallpaperBlur: lCfg.wallpaperBlur,
         wallpaperOpacity: lCfg.wallpaperOpacity,
         closeToTray: lCfg.closeToTray,
+        closeAction: lCfg.closeAction,
         autoBackupOnStart: lCfg.autoBackupOnStart,
         autoBackupOnStop: lCfg.autoBackupOnStop,
         gameLaunchDelayMs: lCfg.gameLaunchDelayMs,
@@ -409,14 +410,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div className="toggle-grid">
-              <label className="toggle-item">
-                <span>{t('set.closeToTray')}</span>
-                <input
-                  type="checkbox"
-                  checked={lCfg.closeToTray}
-                  onChange={(e) => setLCfg({ ...lCfg, closeToTray: e.target.checked })}
-                />
-              </label>
+              <div className="field">
+                <label>{t('set.closeAction')}</label>
+                <select
+                  className="input"
+                  value={lCfg.closeAction ?? 'ask'}
+                  onChange={(e) => {
+                    const next = e.target.value as 'ask' | 'tray' | 'exit_stop' | 'exit_keep';
+                    setLCfg({
+                      ...lCfg,
+                      closeAction: next,
+                      closeToTray: next === 'tray',
+                    });
+                  }}
+                >
+                  <option value="ask">{t('set.closeAsk')}</option>
+                  <option value="tray">{t('set.closeTray')}</option>
+                  <option value="exit_stop">{t('set.closeExitStop')}</option>
+                  <option value="exit_keep">{t('set.closeExitKeep')}</option>
+                </select>
+              </div>
               <label className="toggle-item">
                 <span>{t('set.autoBackupStart')}</span>
                 <input

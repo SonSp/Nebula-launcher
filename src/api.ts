@@ -43,6 +43,8 @@ export const api = {
   launchAll: () => invoke<void>('launch_all'),
   stopAll: () => invoke<void>('stop_all'),
   killPortProcess: (pid: number) => invoke<void>('kill_port_process', { pid }),
+  performCloseAction: (action: 'tray' | 'exit_stop' | 'exit_keep', remember: boolean) =>
+    invoke<void>('perform_close_action', { action, remember }),
   openExternalUrl: (url: string) => invoke<void>('open_external_url', { url }),
   openFolder: (path: string) => invoke<void>('open_folder', { path }),
 

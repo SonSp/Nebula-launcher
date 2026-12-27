@@ -412,4 +412,23 @@ export const jaJP: Record<TranslationKey, string> = {
   'set.aboutRepo': 'GitHub リポジトリ',
   'set.aboutReleases': 'Releases',
   'set.aboutUpstream': '上流 Nebula',
+
+  // Close Confirmation Modal
+  'close.title': 'Nebula-launcher を閉じる',
+  'close.trayOption': 'システムトレイに最小化',
+  'close.trayDesc': 'ウィンドウを隠し、サーバーとプロキシをバックグラウンドで維持します。',
+  'close.exitOption': 'ランチャーを終了',
+  'close.exitDesc': 'Nebula-launcher プロセスを終了します。',
+  'close.exitStop': 'サーバーとプロキシも停止（推奨）',
+  'close.exitStopDesc': '安全に停止し、設定に応じて停止時バックアップを作成します。',
+  'close.exitKeep': 'サーバーとプロキシを起動したままにする',
+  'close.exitKeepDesc': 'ランチャー画面のみ閉じ、バックグラウンドサービスを維持します。',
+  'close.remember': '次回から表示しない（選択を記憶）',
+  'close.rememberHint': '設定画面の「パス・外観・言語」からいつでも変更できます。',
+  'close.confirming': '処理中...',
+  'set.closeAction': '閉じるボタンの動作',
+  'set.closeAsk': '毎回確認する',
+  'set.closeTray': 'システムトレイに最小化',
+  'set.closeExitStop': '終了してサーバーも停止',
+  'set.closeExitKeep': '終了してサーバーを維持',
 };

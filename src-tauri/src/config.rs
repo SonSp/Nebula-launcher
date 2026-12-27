@@ -27,6 +27,10 @@ fn default_ui_language() -> String {
     "zh-CN".to_string()
 }
 
+fn default_close_action() -> String {
+    "ask".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherConfig {
@@ -39,6 +43,8 @@ pub struct LauncherConfig {
     pub game_exe: String,
     pub saves_dir: String,
     pub close_to_tray: bool,
+    #[serde(default = "default_close_action")]
+    pub close_action: String,
     pub auto_backup_on_start: bool,
     #[serde(default = "default_true")]
     pub auto_backup_on_stop: bool,
@@ -65,6 +71,7 @@ impl Default for LauncherConfig {
             game_exe: String::new(),
             saves_dir: String::new(),
             close_to_tray: true,
+            close_action: default_close_action(),
             auto_backup_on_start: true,
             auto_backup_on_stop: true,
             game_launch_delay_ms: 3000,

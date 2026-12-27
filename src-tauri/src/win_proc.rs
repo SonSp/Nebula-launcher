@@ -117,6 +117,25 @@ impl JobObject {
             }
         }
     }
+
+    /// Clears JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE so child services remain running
+    /// when the launcher exits intentionally in "keep running" mode.
+    pub fn detach_on_exit(&self) {
+        #[cfg(target_os = "windows")]
+        unsafe {
+            if self.handle.is_null() {
+                return;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = 0;
+            SetInformationJobObject(
+                self.handle,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const std::ffi::c_void,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+        }
+    }
 }
 
 impl Drop for JobObject {

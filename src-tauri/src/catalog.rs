@@ -1,5 +1,5 @@
 use crate::config::{server_dir, LauncherConfig};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -20,6 +20,46 @@ pub struct GmCatalog {
     pub items: Vec<CatalogEntry>,
     pub characters: Vec<CatalogEntry>,
     pub discs: Vec<CatalogEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LocalizedName {
+    #[serde(default)]
+    zh: String,
+    #[serde(default)]
+    ja: String,
+    #[serde(default)]
+    en: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct EmbeddedNames {
+    #[serde(default)]
+    characters: HashMap<String, LocalizedName>,
+    #[serde(default)]
+    discs: HashMap<String, LocalizedName>,
+}
+
+fn load_embedded_names() -> EmbeddedNames {
+    serde_json::from_str(include_str!("catalog_i18n.json")).unwrap_or_default()
+}
+
+fn pick_embedded<'a>(entry: Option<&'a LocalizedName>, ui_lang: &str) -> Option<&'a str> {
+    let e = entry?;
+    let primary = match ui_lang {
+        "ja-JP" | "ja_JP" | "ja" => e.ja.as_str(),
+        "en-US" | "en_US" | "en" => e.en.as_str(),
+        _ => e.zh.as_str(),
+    };
+    if !primary.trim().is_empty() {
+        return Some(primary.trim());
+    }
+    for fallback in [e.zh.as_str(), e.en.as_str(), e.ja.as_str()] {
+        if !fallback.trim().is_empty() {
+            return Some(fallback.trim());
+        }
+    }
+    None
 }
 
 /// Game data tables encode rarity/grade in descending order:
@@ -56,6 +96,14 @@ fn load_lang_map(path: &Path) -> HashMap<String, String> {
     map
 }
 
+fn exact_server_lang_code(ui_lang: &str) -> &'static str {
+    match ui_lang {
+        "ja-JP" | "ja_JP" | "ja" => "ja_JP",
+        "en-US" | "en_US" | "en" => "en_US",
+        _ => "zh_CN",
+    }
+}
+
 fn resolve_lang_dir(lang_root: &Path, preferred_ui_lang: Option<&str>) -> PathBuf {
     let candidates: [&str; 3] = match preferred_ui_lang.unwrap_or("zh-CN") {
         "ja-JP" | "ja_JP" | "ja" => ["ja_JP", "zh_CN", "en_US"],
@@ -83,13 +131,21 @@ fn resolve_lang_dir(lang_root: &Path, preferred_ui_lang: Option<&str>) -> PathBu
 }
 
 pub fn load_gm_catalog(cfg: &LauncherConfig, ui_lang: Option<&str>) -> GmCatalog {
+    let lang_pref = ui_lang.unwrap_or("zh-CN");
     let res_dir = server_dir(cfg).join("resources");
     let bin_dir = res_dir.join("bin");
-    let lang_dir = resolve_lang_dir(&res_dir.join("language"), ui_lang);
+    let lang_root = res_dir.join("language");
+    let lang_dir = resolve_lang_dir(&lang_root, Some(lang_pref));
+    let has_exact_pack = lang_dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(|name| name == exact_server_lang_code(lang_pref))
+        .unwrap_or(false);
 
     let item_lang = load_lang_map(&lang_dir.join("Item.json"));
     let char_lang = load_lang_map(&lang_dir.join("Character.json"));
     let bin_items = read_json_object(&bin_dir.join("Item.json"));
+    let embedded = load_embedded_names();
 
     let mut items = Vec::new();
     if let Some(ref obj) = bin_items {
@@ -135,11 +191,19 @@ pub fn load_gm_catalog(cfg: &LauncherConfig, ui_lang: Option<&str>) -> GmCatalog
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("Character.{}.1", id));
-            let name = char_lang
+            let server_name = char_lang
                 .get(&name_key)
                 .or_else(|| char_lang.get(&format!("Character.{}.1", id)))
-                .map(|s| s.trim().to_string())
-                .unwrap_or_else(|| format!("旅人 {}", id));
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let embedded_name = pick_embedded(embedded.characters.get(&key), lang_pref);
+            let name = if has_exact_pack {
+                server_name.or(embedded_name)
+            } else {
+                embedded_name.or(server_name)
+            }
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("Character {}", id));
             if name.is_empty() {
                 continue;
             }
@@ -168,10 +232,18 @@ pub fn load_gm_catalog(cfg: &LauncherConfig, ui_lang: Option<&str>) -> GmCatalog
             if !visible && !available {
                 continue;
             }
-            let name = item_lang
+            let server_name = item_lang
                 .get(&format!("Item.{}.1", id))
-                .map(|s| s.trim().to_string())
-                .unwrap_or_else(|| format!("秘纹 {}", id));
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let embedded_name = pick_embedded(embedded.discs.get(&key), lang_pref);
+            let name = if has_exact_pack {
+                server_name.or(embedded_name)
+            } else {
+                embedded_name.or(server_name)
+            }
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("Disc {}", id));
             if name.is_empty() || name.contains("【废弃】") {
                 continue;
             }
@@ -227,5 +299,18 @@ mod tests {
         assert_eq!(resolve_lang_dir(&root, Some("en-US")), root.join("zh_CN"));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn embedded_i18n_provides_zh_ja_en_character_and_disc_names() {
+        let embedded = load_embedded_names();
+        assert_eq!(embedded.characters.len(), 44);
+        assert_eq!(embedded.discs.len(), 116);
+        assert_eq!(pick_embedded(embedded.characters.get("103"), "zh-CN"), Some("琥珀"));
+        assert_eq!(pick_embedded(embedded.characters.get("103"), "ja-JP"), Some("コハク"));
+        assert_eq!(pick_embedded(embedded.characters.get("103"), "en-US"), Some("Amber"));
+        assert_eq!(pick_embedded(embedded.discs.get("211001"), "zh-CN"), Some("朝霭"));
+        assert_eq!(pick_embedded(embedded.discs.get("211001"), "ja-JP"), Some("朝靄"));
+        assert_eq!(pick_embedded(embedded.discs.get("211001"), "en-US"), Some("Crisp Morning"));
     }
 }

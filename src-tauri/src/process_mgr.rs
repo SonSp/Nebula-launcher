@@ -113,6 +113,10 @@ impl ProcessManager {
         self.proxy.is_some()
     }
 
+    pub fn detach_on_exit(&self) {
+        self.job.detach_on_exit();
+    }
+
     pub fn get_logs(&self, channel: &str) -> Vec<LogEntry> {
         match channel {
             "proxy" => self.proxy_logs.iter().cloned().collect(),

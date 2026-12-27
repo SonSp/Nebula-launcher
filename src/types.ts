@@ -14,6 +14,7 @@ export interface LauncherConfig {
   gameExe: string;
   savesDir: string;
   closeToTray: boolean;
+  closeAction: 'ask' | 'tray' | 'exit_stop' | 'exit_keep';
   autoBackupOnStart: boolean;
   autoBackupOnStop: boolean;
   gameLaunchDelayMs: number;

@@ -19,6 +19,7 @@ import { GmView } from './components/GmView';
 import { SavesView } from './components/SavesView';
 import { SettingsView } from './components/SettingsView';
 import { ConfirmGmModal } from './components/ConfirmGmModal';
+import { CloseConfirmModal } from './components/CloseConfirmModal';
 
 const MAX_UI_LOGS = 2000;
 
@@ -33,6 +34,8 @@ export default function App() {
   const [proxyLogs, setProxyLogs] = useState<LogEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [gmBusy, setGmBusy] = useState(false);
+  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [closeBusy, setCloseBusy] = useState(false);
   const [pendingGm, setPendingGm] = useState<PendingGmAction | null>(null);
   const [progress, setProgress] = useState<LaunchProgress | null>(null);
   const [toast, setToast] = useState<{ msg: string; isErr: boolean } | null>(null);
@@ -107,9 +110,14 @@ export default function App() {
       }
     });
 
+    const unlistenClose = listen('request-close', () => {
+      setShowCloseModal(true);
+    });
+
     return () => {
       unlistenLog.then((f) => f());
       unlistenProgress.then((f) => f());
+      unlistenClose.then((f) => f());
     };
   }, []);
 
@@ -163,6 +171,30 @@ export default function App() {
       }
     },
     [pendingGm, notify, t]
+  );
+
+  const handleConfirmClose = useCallback(
+    async (action: 'tray' | 'exit_stop' | 'exit_keep', remember: boolean) => {
+      setCloseBusy(true);
+      try {
+        if (remember && launcherConfig) {
+          setLauncherConfig({
+            ...launcherConfig,
+            closeAction: action,
+            closeToTray: action === 'tray',
+          });
+        }
+        await api.performCloseAction(action, remember);
+        if (action === 'tray') {
+          setShowCloseModal(false);
+        }
+      } catch (e) {
+        notify(String(e), true);
+      } finally {
+        setCloseBusy(false);
+      }
+    },
+    [launcherConfig, notify]
   );
 
   const handleAction = async (fn: () => Promise<unknown>, okMsg: string) => {
@@ -336,6 +368,14 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <CloseConfirmModal
+        open={showCloseModal}
+        hasRunningServices={Boolean(status?.server.running || status?.proxy.running)}
+        busy={closeBusy}
+        onCancel={() => setShowCloseModal(false)}
+        onConfirm={handleConfirmClose}
+      />
 
       <ConfirmGmModal
         action={pendingGm}

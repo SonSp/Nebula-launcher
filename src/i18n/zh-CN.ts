@@ -410,6 +410,25 @@ export const zhCN = {
   'set.aboutRepo': 'GitHub 仓库',
   'set.aboutReleases': 'Releases 下载',
   'set.aboutUpstream': '上游 Nebula',
+
+  // Close Confirmation Modal
+  'close.title': '关闭 Nebula-launcher',
+  'close.trayOption': '最小化到系统托盘',
+  'close.trayDesc': '隐藏窗口，服务端与代理继续在后台运行，可从托盘随时唤出。',
+  'close.exitOption': '直接退出启动器',
+  'close.exitDesc': '完全退出 Nebula-launcher 进程。',
+  'close.exitStop': '同时关闭服务端与代理（推荐）',
+  'close.exitStopDesc': '安全停止后台服务并按设置执行停服自动备份。',
+  'close.exitKeep': '保持服务端与代理继续运行',
+  'close.exitKeepDesc': '仅关闭启动器界面，后台服务将继续运行。',
+  'close.remember': '不再提示，记住我的选择',
+  'close.rememberHint': '之后可在「系统设置 → 启动器路径与外观」中随时更改。',
+  'close.confirming': '正在处理...',
+  'set.closeAction': '关闭按钮行为',
+  'set.closeAsk': '每次关闭时询问',
+  'set.closeTray': '最小化到系统托盘',
+  'set.closeExitStop': '退出并关闭服务端与代理',
+  'set.closeExitKeep': '退出并保持服务端运行',
 } as const;
 
 export type TranslationKey = keyof typeof zhCN;

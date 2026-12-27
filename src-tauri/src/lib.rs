@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 // --- Config commands ---
 
@@ -234,6 +234,47 @@ async fn stop_all(app: AppHandle, state: State<'_, SharedState>) -> Result<(), S
 #[tauri::command]
 fn kill_port_process(pid: u32) -> Result<(), String> {
     win_proc::kill_process_by_pid(pid)
+}
+
+#[tauri::command]
+async fn perform_close_action(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    action: String,
+    remember: bool,
+) -> Result<(), String> {
+    if remember {
+        let mut cfg = state.lock().unwrap().config.clone();
+        cfg.close_action = action.clone();
+        cfg.close_to_tray = action == "tray";
+        config::save_launcher_config(&cfg)?;
+        state.lock().unwrap().config = cfg;
+    }
+
+    match action.as_str() {
+        "tray" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.hide();
+            }
+            Ok(())
+        }
+        "exit_keep" => {
+            state.lock().unwrap().detach_on_exit();
+            app.exit(0);
+            Ok(())
+        }
+        _ => {
+            let st = state.inner().clone();
+            let app_c = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let _ = process_mgr::stop_all(&app_c, &st);
+            })
+            .await
+            .map_err(|e| format!("任务执行异常: {}", e))?;
+            app.exit(0);
+            Ok(())
+        }
+    }
 }
 
 #[tauri::command]
@@ -464,12 +505,27 @@ pub fn run() {
         })
         .on_window_event(move |window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let hide_to_tray = close_state.lock().unwrap().config.close_to_tray;
-                if hide_to_tray {
-                    api.prevent_close();
-                    let _ = window.hide();
-                } else {
-                    let _ = process_mgr::stop_all(window.app_handle(), &close_state);
+                api.prevent_close();
+                let close_action = close_state.lock().unwrap().config.close_action.clone();
+                match close_action.as_str() {
+                    "tray" => {
+                        let _ = window.hide();
+                    }
+                    "exit_keep" => {
+                        close_state.lock().unwrap().detach_on_exit();
+                        window.app_handle().exit(0);
+                    }
+                    "exit_stop" => {
+                        let st = close_state.clone();
+                        let app_c = window.app_handle().clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let _ = process_mgr::stop_all(&app_c, &st);
+                            app_c.exit(0);
+                        });
+                    }
+                    _ => {
+                        let _ = window.emit("request-close", ());
+                    }
                 }
             }
         })
@@ -498,6 +554,7 @@ pub fn run() {
             launch_all,
             stop_all,
             kill_port_process,
+            perform_close_action,
             open_external_url,
             open_folder,
             list_saves,

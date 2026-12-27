@@ -412,4 +412,23 @@ export const enUS: Record<TranslationKey, string> = {
   'set.aboutRepo': 'GitHub Repo',
   'set.aboutReleases': 'Releases',
   'set.aboutUpstream': 'Upstream Nebula',
+
+  // Close Confirmation Modal
+  'close.title': 'Close Nebula-launcher',
+  'close.trayOption': 'Minimize to system tray',
+  'close.trayDesc': 'Hide the window while keeping server and proxy running in the background.',
+  'close.exitOption': 'Exit launcher',
+  'close.exitDesc': 'Quit the Nebula-launcher process.',
+  'close.exitStop': 'Stop server & proxy (Recommended)',
+  'close.exitStopDesc': 'Safely stop background services and run stop backup if enabled.',
+  'close.exitKeep': 'Keep server & proxy running',
+  'close.exitKeepDesc': 'Close only the launcher UI and leave background services alive.',
+  'close.remember': 'Do not ask again (remember choice)',
+  'close.rememberHint': 'You can change this anytime in Settings.',
+  'close.confirming': 'Working...',
+  'set.closeAction': 'Close Button Behavior',
+  'set.closeAsk': 'Ask every time',
+  'set.closeTray': 'Minimize to system tray',
+  'set.closeExitStop': 'Exit and stop services',
+  'set.closeExitKeep': 'Exit and keep services running',
 };
