@@ -538,7 +538,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div>
                   <div className="about-title">
                     Nebula-launcher
-                    <span className="about-badge">v0.1.0</span>
+                    <span className="about-badge">v0.2.0</span>
                     <span className="about-badge license">GPL-3.0</span>
                   </div>
                   <div className="about-desc">{t('set.aboutDesc')}</div>
