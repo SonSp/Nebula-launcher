@@ -28,7 +28,7 @@ export const api = {
   startServer: () => invoke<void>('start_server'),
   stopServer: () => invoke<void>('stop_server'),
   restartServer: () => invoke<void>('restart_server'),
-  getGmCatalog: () => invoke<GmCatalog>('get_gm_catalog'),
+  getGmCatalog: (lang?: string) => invoke<GmCatalog>('get_gm_catalog', { lang: lang ?? null }),
   executeGmCommand: (command: string, backupBefore: boolean) =>
     invoke<SaveSlotMeta | null>('execute_gm_command', { command, backupBefore }),
   sendServerCommand: (command: string) => invoke<void>('send_server_command', { command }),

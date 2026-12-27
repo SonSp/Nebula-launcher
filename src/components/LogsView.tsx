@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Download, Send, Trash2, Lock, Unlock } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 import type { GmPreset, LogEntry, PendingGmAction } from '../types';
 import { classifyRawGmRisk } from './GmView';
 
@@ -24,6 +25,7 @@ export const LogsView: React.FC<LogsViewProps> = ({
   onRequestGm,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [channel, setChannel] = useState<'server' | 'proxy'>('server');
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState<'all' | 'info' | 'warn' | 'error'>('all');
@@ -52,19 +54,19 @@ export const LogsView: React.FC<LogsViewProps> = ({
   const handleClear = async () => {
     await api.clearLogs(channel);
     onClearLocal(channel);
-    onNotify('已清空当前日志视图');
+    onNotify(t('logs.clearedToast'));
   };
 
   const handleExport = async () => {
     try {
       const dest = await save({
-        title: '导出日志',
+        title: t('logs.exportTitle'),
         defaultPath: `nebula-${channel}-logs.log`,
         filters: [{ name: 'Log Files', extensions: ['log', 'txt'] }],
       });
       if (!dest) return;
       await api.exportLogs(channel, dest);
-      onNotify(`日志已导出至 ${dest}`);
+      onNotify(t('logs.exportedToast', { path: dest }));
     } catch (e) {
       onNotify(String(e), true);
     }
@@ -76,11 +78,8 @@ export const LogsView: React.FC<LogsViewProps> = ({
     const risk = classifyRawGmRisk(cmd);
     if (!cmdOverride) setGmInput('');
     onRequestGm({
-      title: risk === 'confirm3' ? '执行高危 GM 指令' : '执行 GM 指令',
-      summary:
-        risk === 'confirm3'
-          ? '该指令属于全量或破坏性操作，请核对后再执行。'
-          : '该指令将修改服务端或玩家数据。',
+      title: risk === 'confirm3' ? t('gm.rawTitleDanger') : t('gm.rawTitleNormal'),
+      summary: risk === 'confirm3' ? t('gm.rawSummaryDanger') : t('gm.rawSummaryNormal'),
       command: cmd,
       risk,
     });
@@ -95,13 +94,13 @@ export const LogsView: React.FC<LogsViewProps> = ({
               className={`seg-btn ${channel === 'server' ? 'active' : ''}`}
               onClick={() => setChannel('server')}
             >
-              Nebula 服务端 ({serverLogs.length})
+              {t('logs.serverTab', { count: serverLogs.length })}
             </button>
             <button
               className={`seg-btn ${channel === 'proxy' ? 'active' : ''}`}
               onClick={() => setChannel('proxy')}
             >
-              Mitmproxy 代理 ({proxyLogs.length})
+              {t('logs.proxyTab', { count: proxyLogs.length })}
             </button>
           </div>
 
@@ -112,7 +111,11 @@ export const LogsView: React.FC<LogsViewProps> = ({
                 className={`seg-btn ${levelFilter === lv ? 'active' : ''}`}
                 onClick={() => setLevelFilter(lv)}
               >
-                {lv === 'all' ? '全部' : lv === 'warn' ? '警告+' : '错误'}
+                {lv === 'all'
+                  ? t('logs.levelAll')
+                  : lv === 'warn'
+                  ? t('logs.levelWarn')
+                  : t('logs.levelError')}
               </button>
             ))}
           </div>
@@ -122,23 +125,22 @@ export const LogsView: React.FC<LogsViewProps> = ({
           <input
             className="input"
             style={{ width: 185 }}
-            placeholder="关键词过滤..."
+            placeholder={t('logs.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           <button
             className={`btn sm ${autoScroll ? 'primary' : ''}`}
             onClick={() => setAutoScroll((v) => !v)}
-            title="自动滚到底部"
           >
             {autoScroll ? <Lock size={12} /> : <Unlock size={12} />}
-            {autoScroll ? '自动滚动' : '已暂停滚动'}
+            {autoScroll ? t('logs.autoScroll') : t('logs.scrollPaused')}
           </button>
           <button className="btn sm" onClick={handleExport}>
-            <Download size={12} /> 导出
+            <Download size={12} /> {t('common.export')}
           </button>
           <button className="btn sm" onClick={handleClear}>
-            <Trash2 size={12} /> 清空
+            <Trash2 size={12} /> {t('common.clear')}
           </button>
         </div>
       </div>
@@ -146,7 +148,7 @@ export const LogsView: React.FC<LogsViewProps> = ({
       <div className="log-console" ref={consoleRef}>
         {filtered.length === 0 ? (
           <div style={{ color: '#6f88b5', padding: 20, textAlign: 'center' }}>
-            暂无匹配的日志记录
+            {t('logs.empty')}
           </div>
         ) : (
           filtered.map((l) => {
@@ -164,16 +166,18 @@ export const LogsView: React.FC<LogsViewProps> = ({
       {channel === 'server' && (
         <div className="gm-bar">
           <div className="gm-presets">
-            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#253c6b' }}>GM 命令：</span>
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: '#253c6b' }}>
+              {t('logs.gmLabel')}
+            </span>
             {gmPresets.map((p) => (
               <button
                 key={p.command}
                 className="gm-chip"
-                title={p.description}
+                title={p.command}
                 disabled={!serverRunning}
                 onClick={() => handleSendGm(p.command)}
               >
-                {p.label}
+                {p.command}
               </button>
             ))}
           </div>
@@ -183,8 +187,8 @@ export const LogsView: React.FC<LogsViewProps> = ({
               style={{ fontFamily: 'var(--font-mono)' }}
               placeholder={
                 serverRunning
-                  ? '输入 Nebula 控制台命令，例如 !status / !reload / !give 1 x1000 @10001'
-                  : '启动 Nebula 服务端后可发送 GM 命令'
+                  ? t('logs.gmPlaceholderOnline')
+                  : t('logs.gmPlaceholderOffline')
               }
               disabled={!serverRunning}
               value={gmInput}
@@ -198,7 +202,7 @@ export const LogsView: React.FC<LogsViewProps> = ({
               disabled={!serverRunning || !gmInput.trim()}
               onClick={() => handleSendGm()}
             >
-              <Send size={13} /> 发送
+              <Send size={13} /> {t('common.send')}
             </button>
           </div>
         </div>

@@ -3,7 +3,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,10 +56,36 @@ fn load_lang_map(path: &Path) -> HashMap<String, String> {
     map
 }
 
-pub fn load_gm_catalog(cfg: &LauncherConfig) -> GmCatalog {
+fn resolve_lang_dir(lang_root: &Path, preferred_ui_lang: Option<&str>) -> PathBuf {
+    let candidates: [&str; 3] = match preferred_ui_lang.unwrap_or("zh-CN") {
+        "ja-JP" | "ja_JP" | "ja" => ["ja_JP", "zh_CN", "en_US"],
+        "en-US" | "en_US" | "en" => ["en_US", "zh_CN", "ja_JP"],
+        _ => ["zh_CN", "en_US", "ja_JP"],
+    };
+
+    for code in candidates {
+        let dir = lang_root.join(code);
+        if dir.join("Item.json").is_file() {
+            return dir;
+        }
+    }
+
+    if let Ok(entries) = fs::read_dir(lang_root) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() && p.join("Item.json").is_file() {
+                return p;
+            }
+        }
+    }
+
+    lang_root.join("zh_CN")
+}
+
+pub fn load_gm_catalog(cfg: &LauncherConfig, ui_lang: Option<&str>) -> GmCatalog {
     let res_dir = server_dir(cfg).join("resources");
     let bin_dir = res_dir.join("bin");
-    let lang_dir = res_dir.join("language").join("zh_CN");
+    let lang_dir = resolve_lang_dir(&res_dir.join("language"), ui_lang);
 
     let item_lang = load_lang_map(&lang_dir.join("Item.json"));
     let char_lang = load_lang_map(&lang_dir.join("Character.json"));
@@ -184,5 +210,22 @@ mod tests {
         assert_eq!(map_table_rarity_to_stars(4), Some(2));
         assert_eq!(map_table_rarity_to_stars(5), Some(1));
         assert_eq!(map_table_rarity_to_stars(0), None);
+    }
+
+    #[test]
+    fn resolve_lang_dir_prefers_requested_locale_with_fallback() {
+        let root = std::env::temp_dir().join(format!("nebula_lang_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("zh_CN")).unwrap();
+        fs::create_dir_all(root.join("ja_JP")).unwrap();
+        fs::write(root.join("zh_CN").join("Item.json"), b"{}").unwrap();
+        fs::write(root.join("ja_JP").join("Item.json"), b"{}").unwrap();
+
+        assert_eq!(resolve_lang_dir(&root, Some("ja-JP")), root.join("ja_JP"));
+        assert_eq!(resolve_lang_dir(&root, Some("zh-CN")), root.join("zh_CN"));
+        // en_US missing -> falls back to zh_CN
+        assert_eq!(resolve_lang_dir(&root, Some("en-US")), root.join("zh_CN"));
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api';
+import { useI18n, type TranslationKey } from '../i18n';
 import type { CatalogEntry, GmCatalog, GmRiskLevel, LogEntry, PendingGmAction } from '../types';
 
 interface GmViewProps {
@@ -23,26 +24,26 @@ interface GmViewProps {
 
 type GmSubTab = 'items' | 'growth' | 'mail' | 'ops';
 
-const QUICK_CURRENCIES: { id: number; name: string; defaultQty: number }[] = [
-  { id: 1, name: '朵拉', defaultQty: 100000 },
-  { id: 2, name: '星之砂', defaultQty: 1000 },
-  { id: 3, name: '星之彩', defaultQty: 1600 },
-  { id: 11, name: '辉光币', defaultQty: 1000 },
-  { id: 12, name: '征途票根', defaultQty: 200 },
-  { id: 502, name: '青空礼券', defaultQty: 10 },
-  { id: 503, name: '萌芽礼券', defaultQty: 10 },
-  { id: 801, name: '心钥点数', defaultQty: 10 },
-  { id: 802, name: '曲调点数', defaultQty: 10 },
+const QUICK_CURRENCIES: { id: number; nameKey: TranslationKey; defaultQty: number }[] = [
+  { id: 1, nameKey: 'cur.1', defaultQty: 100000 },
+  { id: 2, nameKey: 'cur.2', defaultQty: 1000 },
+  { id: 3, nameKey: 'cur.3', defaultQty: 1600 },
+  { id: 11, nameKey: 'cur.11', defaultQty: 1000 },
+  { id: 12, nameKey: 'cur.12', defaultQty: 200 },
+  { id: 502, nameKey: 'cur.502', defaultQty: 10 },
+  { id: 503, nameKey: 'cur.503', defaultQty: 10 },
+  { id: 801, nameKey: 'cur.801', defaultQty: 10 },
+  { id: 802, nameKey: 'cur.802', defaultQty: 10 },
 ];
 
-const ARENA_ELEMENTS = [
-  { value: 'generic', label: '通用 (1)' },
-  { value: 'ignis', label: '火 Ignis (2)' },
-  { value: 'ventus', label: '风 Ventus (3)' },
-  { value: 'lux', label: '光 Lux (4)' },
-  { value: 'aqua', label: '水 Aqua (5)' },
-  { value: 'terra', label: '地 Terra (6)' },
-  { value: 'umbra', label: '暗 Umbra (7)' },
+const ARENA_ELEMENTS: { value: string; labelKey: TranslationKey }[] = [
+  { value: 'generic', labelKey: 'gm.elGeneric' },
+  { value: 'ignis', labelKey: 'gm.elIgnis' },
+  { value: 'ventus', labelKey: 'gm.elVentus' },
+  { value: 'lux', labelKey: 'gm.elLux' },
+  { value: 'aqua', labelKey: 'gm.elAqua' },
+  { value: 'terra', labelKey: 'gm.elTerra' },
+  { value: 'umbra', labelKey: 'gm.elUmbra' },
 ];
 
 export function classifyRawGmRisk(raw: string): GmRiskLevel {
@@ -101,6 +102,7 @@ export const GmView: React.FC<GmViewProps> = ({
   onRequestGm,
   onNotify,
 }) => {
+  const { locale, t } = useI18n();
   const [subTab, setSubTab] = useState<GmSubTab>('items');
   const [catalog, setCatalog] = useState<GmCatalog>({ items: [], characters: [], discs: [] });
   const [targetUid, setTargetUid] = useState(() => localStorage.getItem('nebula_gm_uid') || '10001');
@@ -166,10 +168,10 @@ export const GmView: React.FC<GmViewProps> = ({
 
   useEffect(() => {
     api
-      .getGmCatalog()
+      .getGmCatalog(locale)
       .then(setCatalog)
-      .catch((e) => onNotify(`加载中文资源表失败: ${e}`, true));
-  }, [onNotify]);
+      .catch((e) => onNotify(t('gm.catalogLoadError', { err: String(e) }), true));
+  }, [locale, onNotify, t]);
 
   useEffect(() => {
     localStorage.setItem('nebula_gm_uid', targetUid);
@@ -218,7 +220,7 @@ export const GmView: React.FC<GmViewProps> = ({
 
   const ensureOnline = (): boolean => {
     if (!serverRunning) {
-      onNotify('服务端未运行，请先启动 Nebula 服务端', true);
+      onNotify(t('gm.serverOfflineToast'), true);
       return false;
     }
     return true;
@@ -227,7 +229,7 @@ export const GmView: React.FC<GmViewProps> = ({
   const ensureUid = (): string | null => {
     const clean = targetUid.trim().replace(/^@/, '');
     if (!clean) {
-      onNotify('请先在顶部输入目标 UID', true);
+      onNotify(t('gm.uidRequiredToast'), true);
       return null;
     }
     return clean;
@@ -251,10 +253,8 @@ export const GmView: React.FC<GmViewProps> = ({
     setHistIdx(-1);
     setRawCmd('');
     onRequestGm({
-      title: risk === 'confirm3' ? '执行高危 GM 指令' : '执行 GM 指令',
-      summary: risk === 'confirm3'
-        ? '该指令属于全量或破坏性操作，请仔细核对后再执行。'
-        : '该指令将修改服务端或玩家数据。',
+      title: risk === 'confirm3' ? t('gm.rawTitleDanger') : t('gm.rawTitleNormal'),
+      summary: risk === 'confirm3' ? t('gm.rawSummaryDanger') : t('gm.rawSummaryNormal'),
       command: cmd,
       risk,
     });
@@ -274,8 +274,8 @@ export const GmView: React.FC<GmViewProps> = ({
     if (!uid) return;
     const q = Math.max(1, Math.floor(qty) || 1);
     submitAction(
-      '发放道具',
-      `将通过系统邮件向 UID ${uid} 发放：${name} (ID: ${id}) × ${q}`,
+      t('gm.giveTitle'),
+      t('gm.giveSummary', { uid, name, id, qty: q }),
       `!give ${id} x${q} @${uid}`,
       'confirm2'
     );
@@ -286,8 +286,8 @@ export const GmView: React.FC<GmViewProps> = ({
     if (!uid) return;
     const mods = kind === 'characters' || kind === 'discs' ? buildGiveAllMods() : '';
     submitAction(
-      `全量发放：${label}`,
-      `将向 UID ${uid} 发放${label}，可能明显破坏仿官养成进度。`,
+      t('gm.giveAllConfirmTitle', { label }),
+      t('gm.giveAllConfirmSummary', { uid, label }),
       `!giveall ${kind}${mods} @${uid}`,
       'confirm3'
     );
@@ -300,7 +300,7 @@ export const GmView: React.FC<GmViewProps> = ({
       {/* Global Target UID Bar */}
       <div className="gm-target-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="gm-target-label">目标 @UID</span>
+          <span className="gm-target-label">{t('gm.targetUid')}</span>
           <input
             className="input"
             style={{ width: 105, fontFamily: 'var(--font-mono)' }}
@@ -327,16 +327,20 @@ export const GmView: React.FC<GmViewProps> = ({
             disabled={!serverRunning}
             onClick={() => sendSafeDirect('!account list')}
           >
-            <RefreshCw size={12} /> 查询账号
+            <RefreshCw size={12} /> {t('gm.queryAccounts')}
           </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span className={`state-badge ${serverRunning ? 'on' : ''}`}>
-            {serverRunning ? '服务端在线' : '服务端离线'}
+            {serverRunning ? t('gm.serverOnline') : t('gm.serverOffline')}
           </span>
           <span style={{ fontSize: 11.5, color: '#5c7199' }}>
-            词库: {catalog.items.length} 道具 / {catalog.characters.length} 旅人 / {catalog.discs.length} 秘纹
+            {t('gm.catalogCount', {
+              items: catalog.items.length,
+              chars: catalog.characters.length,
+              discs: catalog.discs.length,
+            })}
           </span>
         </div>
       </div>
@@ -345,19 +349,19 @@ export const GmView: React.FC<GmViewProps> = ({
       <div className="seg-group" style={{ alignSelf: 'flex-start' }}>
         <button className={`seg-btn ${subTab === 'items' ? 'active' : ''}`} onClick={() => setSubTab('items')}>
           <Gift size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-          资源与道具
+          {t('gm.subItems')}
         </button>
         <button className={`seg-btn ${subTab === 'growth' ? 'active' : ''}`} onClick={() => setSubTab('growth')}>
           <Users size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-          养成与等级
+          {t('gm.subGrowth')}
         </button>
         <button className={`seg-btn ${subTab === 'mail' ? 'active' : ''}`} onClick={() => setSubTab('mail')}>
           <Mail size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-          系统邮件
+          {t('gm.subMail')}
         </button>
         <button className={`seg-btn ${subTab === 'ops' ? 'active' : ''}`} onClick={() => setSubTab('ops')}>
           <Wrench size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-          玩法与运维
+          {t('gm.subOps')}
         </button>
       </div>
 
@@ -367,9 +371,11 @@ export const GmView: React.FC<GmViewProps> = ({
           <>
             <div className="gm-section">
               <div className="gm-section-title">
-                <span>常用货币与礼券</span>
+                <span>{t('gm.quickCurrencyTitle')}</span>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 11.5, color: '#5c7199', fontWeight: 600 }}>覆盖数量</span>
+                  <span style={{ fontSize: 11.5, color: '#5c7199', fontWeight: 600 }}>
+                    {t('gm.overrideQty')}
+                  </span>
                   <input
                     className="input"
                     type="number"
@@ -381,23 +387,26 @@ export const GmView: React.FC<GmViewProps> = ({
                 </div>
               </div>
               <div className="gm-chip-grid">
-                {QUICK_CURRENCIES.map((c) => (
-                  <button
-                    key={c.id}
-                    className="gm-quick-card"
-                    disabled={!serverRunning}
-                    onClick={() => sendGiveItem(c.id, c.name, quickQty || c.defaultQty)}
-                  >
-                    <strong>{c.name}</strong>
-                    <span>ID {c.id}</span>
-                  </button>
-                ))}
+                {QUICK_CURRENCIES.map((c) => {
+                  const name = t(c.nameKey);
+                  return (
+                    <button
+                      key={c.id}
+                      className="gm-quick-card"
+                      disabled={!serverRunning}
+                      onClick={() => sendGiveItem(c.id, name, quickQty || c.defaultQty)}
+                    >
+                      <strong>{name}</strong>
+                      <span>ID {c.id}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="gm-section">
               <div className="gm-section-title">
-                <span>中文搜索道具发放（!give）</span>
+                <span>{t('gm.searchItemTitle')}</span>
               </div>
               <div className="field-row">
                 <div className="gm-search-wrap">
@@ -405,7 +414,7 @@ export const GmView: React.FC<GmViewProps> = ({
                   <input
                     className="input"
                     style={{ width: '100%', paddingLeft: 30 }}
-                    placeholder="输入中文名或道具 ID，例如：青空、朵拉、心钥、33001"
+                    placeholder={t('gm.searchItemPlaceholder')}
                     value={itemQuery}
                     onChange={(e) => setItemQuery(e.target.value)}
                   />
@@ -417,14 +426,14 @@ export const GmView: React.FC<GmViewProps> = ({
                   style={{ width: 92 }}
                   value={itemQty}
                   onChange={(e) => setItemQty(Number(e.target.value) || 1)}
-                  title="发放数量"
+                  title={t('gm.qtyTitle')}
                 />
                 <button
                   className="btn primary"
                   disabled={!serverRunning || !selectedItem}
                   onClick={() => selectedItem && sendGiveItem(selectedItem.id, selectedItem.name, itemQty)}
                 >
-                  发放选中
+                  {t('gm.giveSelected')}
                 </button>
               </div>
               <div className="gm-result-list">
@@ -444,27 +453,27 @@ export const GmView: React.FC<GmViewProps> = ({
             <div className="gm-section gm-danger-zone">
               <div className="gm-section-title" style={{ color: '#b4233b' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <ShieldAlert size={15} /> 全量发放（高危 · 三次确认）
+                  <ShieldAlert size={15} /> {t('gm.giveAllTitle')}
                 </span>
               </div>
               <div className="form-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-                <input className="input" placeholder="等级 lv (可选)" value={gaLv} onChange={(e) => setGaLv(e.target.value)} />
-                <input className="input" placeholder="突破 a (0~8)" value={gaAdv} onChange={(e) => setGaAdv(e.target.value)} />
-                <input className="input" placeholder="技能 s (1~10)" value={gaSkill} onChange={(e) => setGaSkill(e.target.value)} />
-                <input className="input" placeholder="天赋/协奏 t (0~5)" value={gaTalent} onChange={(e) => setGaTalent(e.target.value)} />
+                <input className="input" placeholder={t('gm.modLv')} value={gaLv} onChange={(e) => setGaLv(e.target.value)} />
+                <input className="input" placeholder={t('gm.modAdv')} value={gaAdv} onChange={(e) => setGaAdv(e.target.value)} />
+                <input className="input" placeholder={t('gm.modSkill')} value={gaSkill} onChange={(e) => setGaSkill(e.target.value)} />
+                <input className="input" placeholder={t('gm.modTalent')} value={gaTalent} onChange={(e) => setGaTalent(e.target.value)} />
               </div>
               <div className="gm-btn-row">
-                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('materials', '全部材料')}>
-                  全部材料
+                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('materials', t('gm.giveAllMaterials'))}>
+                  {t('gm.giveAllMaterials')}
                 </button>
-                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('characters', '全部旅人')}>
-                  全部旅人
+                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('characters', t('gm.giveAllChars'))}>
+                  {t('gm.giveAllChars')}
                 </button>
-                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('discs', '全部秘纹')}>
-                  全部秘纹
+                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('discs', t('gm.giveAllDiscs'))}>
+                  {t('gm.giveAllDiscs')}
                 </button>
-                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('skins', '全部皮肤')}>
-                  全部皮肤
+                <button className="btn danger sm" disabled={!serverRunning} onClick={() => sendGiveAll('skins', t('gm.giveAllSkins'))}>
+                  {t('gm.giveAllSkins')}
                 </button>
               </div>
             </div>
@@ -475,7 +484,7 @@ export const GmView: React.FC<GmViewProps> = ({
           <>
             <div className="form-grid">
               <div className="gm-section">
-                <div className="gm-section-title">魔王权限等级（!level）</div>
+                <div className="gm-section-title">{t('gm.playerLvTitle')}</div>
                 <div className="field-row">
                   <input
                     className="input"
@@ -492,28 +501,28 @@ export const GmView: React.FC<GmViewProps> = ({
                       const uid = ensureUid();
                       if (!uid) return;
                       submitAction(
-                        '设置魔王等级',
-                        `将 UID ${uid} 的权限等级设为 Lv.${playerLv}。`,
+                        t('gm.playerLvConfirmTitle'),
+                        t('gm.playerLvConfirmSummary', { uid, lv: playerLv }),
                         `!level ${playerLv} @${uid}`,
                         'confirm2'
                       );
                     }}
                   >
-                    应用
+                    {t('common.apply')}
                   </button>
                 </div>
               </div>
 
               <div className="gm-section">
-                <div className="gm-section-title">战令进度（!battlepass）</div>
+                <div className="gm-section-title">{t('gm.bpTitle')}</div>
                 <div className="field-row">
                   <select
                     className="input"
                     value={bpMode}
                     onChange={(e) => setBpMode(e.target.value as 'free' | 'premium')}
                   >
-                    <option value="free">免费档 (free)</option>
-                    <option value="premium">高级档 (premium)</option>
+                    <option value="free">{t('gm.bpFree')}</option>
+                    <option value="premium">{t('gm.bpPremium')}</option>
                   </select>
                   <input
                     className="input"
@@ -531,14 +540,14 @@ export const GmView: React.FC<GmViewProps> = ({
                       const uid = ensureUid();
                       if (!uid) return;
                       submitAction(
-                        '设置战令',
-                        `将 UID ${uid} 的战令设为 ${bpMode} Lv.${bpLv}。`,
+                        t('gm.bpConfirmTitle'),
+                        t('gm.bpConfirmSummary', { uid, mode: bpMode, lv: bpLv }),
                         `!battlepass ${bpMode} lv${bpLv} @${uid}`,
                         'confirm2'
                       );
                     }}
                   >
-                    应用
+                    {t('common.apply')}
                   </button>
                 </div>
               </div>
@@ -546,13 +555,13 @@ export const GmView: React.FC<GmViewProps> = ({
 
             <div className={`gm-section ${charScope === 'all' ? 'gm-danger-zone' : ''}`}>
               <div className="gm-section-title">
-                <span>旅人养成（!char）</span>
+                <span>{t('gm.charTitle')}</span>
                 <div className="seg-group">
                   <button className={`seg-btn ${charScope === 'single' ? 'active' : ''}`} onClick={() => setCharScope('single')}>
-                    指定旅人
+                    {t('gm.scopeSingle')}
                   </button>
                   <button className={`seg-btn ${charScope === 'all' ? 'active' : ''}`} onClick={() => setCharScope('all')}>
-                    全部旅人（三次确认）
+                    {t('gm.scopeAllChars')}
                   </button>
                 </div>
               </div>
@@ -564,7 +573,7 @@ export const GmView: React.FC<GmViewProps> = ({
                         className={`seg-btn ${charRarity === 'all' ? 'active' : ''}`}
                         onClick={() => setCharRarity('all')}
                       >
-                        全部 ({charCounts.all})
+                        {t('common.all')} ({charCounts.all})
                       </button>
                       <button
                         className={`seg-btn ${charRarity === 5 ? 'active' : ''}`}
@@ -582,7 +591,7 @@ export const GmView: React.FC<GmViewProps> = ({
                     <input
                       className="input"
                       style={{ flex: 1, minWidth: 160 }}
-                      placeholder="搜索旅人中文名或 ID..."
+                      placeholder={t('gm.searchCharPlaceholder')}
                       value={charQuery}
                       onChange={(e) => setCharQuery(e.target.value)}
                     />
@@ -603,11 +612,11 @@ export const GmView: React.FC<GmViewProps> = ({
                 </>
               )}
               <div className="form-grid" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
-                <input className="input" placeholder="等级 lv" value={charLv} onChange={(e) => setCharLv(e.target.value)} />
-                <input className="input" placeholder="突破 a" value={charAdv} onChange={(e) => setCharAdv(e.target.value)} />
-                <input className="input" placeholder="技能 s" value={charSkill} onChange={(e) => setCharSkill(e.target.value)} />
-                <input className="input" placeholder="天赋 t" value={charTalent} onChange={(e) => setCharTalent(e.target.value)} />
-                <input className="input" placeholder="好感 f" value={charAffinity} onChange={(e) => setCharAffinity(e.target.value)} />
+                <input className="input" placeholder={t('gm.phLv')} value={charLv} onChange={(e) => setCharLv(e.target.value)} />
+                <input className="input" placeholder={t('gm.phAdv')} value={charAdv} onChange={(e) => setCharAdv(e.target.value)} />
+                <input className="input" placeholder={t('gm.phSkill')} value={charSkill} onChange={(e) => setCharSkill(e.target.value)} />
+                <input className="input" placeholder={t('gm.phTalent')} value={charTalent} onChange={(e) => setCharTalent(e.target.value)} />
+                <input className="input" placeholder={t('gm.phAffinity')} value={charAffinity} onChange={(e) => setCharAffinity(e.target.value)} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
@@ -624,33 +633,33 @@ export const GmView: React.FC<GmViewProps> = ({
                       charAffinity.trim() && `f${charAffinity.trim()}`,
                     ].filter(Boolean);
                     if (!mods.length) {
-                      onNotify('请至少填写一项养成参数（等级/突破/技能/天赋/好感）', true);
+                      onNotify(t('gm.needCharParam'), true);
                       return;
                     }
                     const target = charScope === 'all' ? 'all' : String(selectedChar!.id);
-                    const label = charScope === 'all' ? '全部已拥有旅人' : `${selectedChar!.name} (${selectedChar!.id})`;
+                    const label = charScope === 'all' ? t('gm.charAllLabel') : `${selectedChar!.name} (${selectedChar!.id})`;
                     submitAction(
-                      charScope === 'all' ? '批量修改全部旅人' : '修改旅人属性',
-                      `将修改 UID ${uid} 的 ${label}：${mods.join(' ')}`,
+                      charScope === 'all' ? t('gm.charConfirmTitleAll') : t('gm.charConfirmTitleSingle'),
+                      t('gm.modifySummary', { uid, label, mods: mods.join(' ') }),
                       `!char ${target} ${mods.join(' ')} @${uid}`,
                       charScope === 'all' ? 'confirm3' : 'confirm2'
                     );
                   }}
                 >
-                  应用旅人修改
+                  {t('gm.applyChar')}
                 </button>
               </div>
             </div>
 
             <div className={`gm-section ${discScope === 'all' ? 'gm-danger-zone' : ''}`}>
               <div className="gm-section-title">
-                <span>秘纹养成（!disc）</span>
+                <span>{t('gm.discTitle')}</span>
                 <div className="seg-group">
                   <button className={`seg-btn ${discScope === 'single' ? 'active' : ''}`} onClick={() => setDiscScope('single')}>
-                    指定秘纹
+                    {t('gm.scopeSingle')}
                   </button>
                   <button className={`seg-btn ${discScope === 'all' ? 'active' : ''}`} onClick={() => setDiscScope('all')}>
-                    全部秘纹（三次确认）
+                    {t('gm.scopeAllDiscs')}
                   </button>
                 </div>
               </div>
@@ -662,7 +671,7 @@ export const GmView: React.FC<GmViewProps> = ({
                         className={`seg-btn ${discRarity === 'all' ? 'active' : ''}`}
                         onClick={() => setDiscRarity('all')}
                       >
-                        全部 ({discCounts.all})
+                        {t('common.all')} ({discCounts.all})
                       </button>
                       <button
                         className={`seg-btn ${discRarity === 5 ? 'active' : ''}`}
@@ -686,7 +695,7 @@ export const GmView: React.FC<GmViewProps> = ({
                     <input
                       className="input"
                       style={{ flex: 1, minWidth: 160 }}
-                      placeholder="搜索秘纹中文名或 ID..."
+                      placeholder={t('gm.searchDiscPlaceholder')}
                       value={discQuery}
                       onChange={(e) => setDiscQuery(e.target.value)}
                     />
@@ -707,9 +716,9 @@ export const GmView: React.FC<GmViewProps> = ({
                 </>
               )}
               <div className="form-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                <input className="input" placeholder="等级 lv" value={discLv} onChange={(e) => setDiscLv(e.target.value)} />
-                <input className="input" placeholder="突破 a" value={discAdv} onChange={(e) => setDiscAdv(e.target.value)} />
-                <input className="input" placeholder="协奏 c (0~5)" value={discCre} onChange={(e) => setDiscCre(e.target.value)} />
+                <input className="input" placeholder={t('gm.phLv')} value={discLv} onChange={(e) => setDiscLv(e.target.value)} />
+                <input className="input" placeholder={t('gm.phAdv')} value={discAdv} onChange={(e) => setDiscAdv(e.target.value)} />
+                <input className="input" placeholder={t('gm.phCrescendo')} value={discCre} onChange={(e) => setDiscCre(e.target.value)} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
@@ -724,20 +733,20 @@ export const GmView: React.FC<GmViewProps> = ({
                       discCre.trim() && `c${discCre.trim()}`,
                     ].filter(Boolean);
                     if (!mods.length) {
-                      onNotify('请至少填写一项秘纹参数（等级/突破/协奏）', true);
+                      onNotify(t('gm.needDiscParam'), true);
                       return;
                     }
                     const target = discScope === 'all' ? 'all' : String(selectedDisc!.id);
-                    const label = discScope === 'all' ? '全部已拥有秘纹' : `${selectedDisc!.name} (${selectedDisc!.id})`;
+                    const label = discScope === 'all' ? t('gm.discAllLabel') : `${selectedDisc!.name} (${selectedDisc!.id})`;
                     submitAction(
-                      discScope === 'all' ? '批量修改全部秘纹' : '修改秘纹属性',
-                      `将修改 UID ${uid} 的 ${label}：${mods.join(' ')}`,
+                      discScope === 'all' ? t('gm.discConfirmTitleAll') : t('gm.discConfirmTitleSingle'),
+                      t('gm.modifySummary', { uid, label, mods: mods.join(' ') }),
                       `!disc ${target} ${mods.join(' ')} @${uid}`,
                       discScope === 'all' ? 'confirm3' : 'confirm2'
                     );
                   }}
                 >
-                  应用秘纹修改
+                  {t('gm.applyDisc')}
                 </button>
               </div>
             </div>
@@ -746,29 +755,29 @@ export const GmView: React.FC<GmViewProps> = ({
 
         {subTab === 'mail' && (
           <div className="gm-section">
-            <div className="gm-section-title">发送系统邮件（!mail）</div>
+            <div className="gm-section-title">{t('gm.mailSectionTitle')}</div>
             <div className="field">
-              <label>邮件标题</label>
+              <label>{t('gm.mailTitleLabel')}</label>
               <input
                 className="input"
-                placeholder="例如：系统补偿"
+                placeholder={t('gm.mailTitlePlaceholder')}
                 value={mailTitle}
                 onChange={(e) => setMailTitle(e.target.value)}
               />
             </div>
             <div className="field">
-              <label>邮件正文</label>
+              <label>{t('gm.mailBodyLabel')}</label>
               <textarea
                 className="input"
                 rows={3}
                 style={{ resize: 'vertical' }}
-                placeholder="输入邮件内容..."
+                placeholder={t('gm.mailBodyPlaceholder')}
                 value={mailBody}
                 onChange={(e) => setMailBody(e.target.value)}
               />
             </div>
             <div className="field">
-              <label>附件列表（可选）</label>
+              <label>{t('gm.mailAttachLabel')}</label>
               {mailAttachments.length > 0 && (
                 <div className="gm-attach-row">
                   {mailAttachments.map((a, idx) => (
@@ -787,7 +796,7 @@ export const GmView: React.FC<GmViewProps> = ({
               <div className="field-row">
                 <input
                   className="input"
-                  placeholder="搜索道具名称或 ID 添加为附件..."
+                  placeholder={t('gm.mailAttachSearch')}
                   value={mailItemQuery}
                   onChange={(e) => setMailItemQuery(e.target.value)}
                 />
@@ -831,14 +840,14 @@ export const GmView: React.FC<GmViewProps> = ({
                   const att = mailAttachments.map((a) => `${a.entry.id}:${a.qty}`).join(' ');
                   const cmd = `!mail "${safeTitle}" "${safeBody}"${att ? ' ' + att : ''} @${uid}`;
                   submitAction(
-                    '发送系统邮件',
-                    `向 UID ${uid} 发送邮件「${safeTitle}」，共 ${mailAttachments.length} 项附件。`,
+                    t('gm.mailConfirmTitle'),
+                    t('gm.mailConfirmSummary', { uid, title: safeTitle, count: mailAttachments.length }),
                     cmd,
                     'confirm2'
                   );
                 }}
               >
-                <Mail size={13} /> 发送邮件
+                <Mail size={13} /> {t('gm.mailSendBtn')}
               </button>
             </div>
           </div>
@@ -847,26 +856,26 @@ export const GmView: React.FC<GmViewProps> = ({
         {subTab === 'ops' && (
           <>
             <div className="gm-section">
-              <div className="gm-section-title">运维与只读查询（免确认直发）</div>
+              <div className="gm-section-title">{t('gm.opsReadonlyTitle')}</div>
               <div className="gm-btn-row">
                 <button className="btn sm" disabled={!serverRunning} onClick={() => sendSafeDirect('!status')}>
-                  查看状态 !status
+                  {t('gm.opsStatus')}
                 </button>
                 <button className="btn sm" disabled={!serverRunning} onClick={() => sendSafeDirect('!reload')}>
-                  热重载配置 !reload
+                  {t('gm.opsReload')}
                 </button>
                 <button className="btn sm" disabled={!serverRunning} onClick={() => sendSafeDirect('!account list')}>
-                  账号列表 !account list
+                  {t('gm.opsAccountList')}
                 </button>
                 <button className="btn sm" disabled={!serverRunning} onClick={() => sendSafeDirect('!help')}>
-                  指令列表 !help
+                  {t('gm.opsHelp')}
                 </button>
               </div>
             </div>
 
             <div className="form-grid">
               <div className="gm-section">
-                <div className="gm-section-title">终焉绝响门票（!finale tickets）</div>
+                <div className="gm-section-title">{t('gm.finaleTicketsTitle')}</div>
                 <div className="field-row">
                   <input className="input" type="number" value={finaleTickets} onChange={(e) => setFinaleTickets(e.target.value)} />
                   <button
@@ -876,28 +885,28 @@ export const GmView: React.FC<GmViewProps> = ({
                       const uid = ensureUid();
                       if (!uid) return;
                       submitAction(
-                        '调整终焉绝响门票',
-                        `设置 UID ${uid} 终焉绝响门票数量为 ${finaleTickets}。`,
+                        t('gm.finaleTicketsConfirmTitle'),
+                        t('gm.finaleTicketsConfirmSummary', { uid, count: finaleTickets }),
                         `!finale tickets ${finaleTickets} @${uid}`,
                         'confirm2'
                       );
                     }}
                   >
-                    应用
+                    {t('common.apply')}
                   </button>
                 </div>
               </div>
 
               <div className="gm-section">
-                <div className="gm-section-title">心危擂台进度（!arena）</div>
+                <div className="gm-section-title">{t('gm.arenaTitle')}</div>
                 <div className="field-row">
                   <select className="input" value={arenaElement} onChange={(e) => setArenaElement(e.target.value)}>
                     {ARENA_ELEMENTS.map((el) => (
-                      <option key={el.value} value={el.value}>{el.label}</option>
+                      <option key={el.value} value={el.value}>{t(el.labelKey)}</option>
                     ))}
                   </select>
-                  <input className="input" style={{ width: 64 }} type="number" min={1} value={arenaFloor} onChange={(e) => setArenaFloor(e.target.value)} title="层数" />
-                  <input className="input" style={{ width: 64 }} type="number" min={1} value={arenaLevel} onChange={(e) => setArenaLevel(e.target.value)} title="难度" />
+                  <input className="input" style={{ width: 64 }} type="number" min={1} value={arenaFloor} onChange={(e) => setArenaFloor(e.target.value)} title={t('gm.arenaFloorTitle')} />
+                  <input className="input" style={{ width: 64 }} type="number" min={1} value={arenaLevel} onChange={(e) => setArenaLevel(e.target.value)} title={t('gm.arenaLevelTitle')} />
                   <button
                     className="btn primary sm"
                     disabled={!serverRunning}
@@ -905,31 +914,36 @@ export const GmView: React.FC<GmViewProps> = ({
                       const uid = ensureUid();
                       if (!uid) return;
                       submitAction(
-                        '设置心危擂台进度',
-                        `将 UID ${uid} 的 ${arenaElement} 擂台设为第 ${arenaFloor} 层 / 难度 ${arenaLevel}（需重登生效）。`,
+                        t('gm.arenaConfirmTitle'),
+                        t('gm.arenaConfirmSummary', {
+                          uid,
+                          element: arenaElement,
+                          floor: arenaFloor,
+                          level: arenaLevel,
+                        }),
                         `!arena ${arenaElement} ${arenaFloor} ${arenaLevel} @${uid}`,
                         'confirm2'
                       );
                     }}
                   >
-                    应用
+                    {t('common.apply')}
                   </button>
                 </div>
               </div>
             </div>
 
             <div className="gm-section">
-              <div className="gm-section-title">自动生成星塔记录（!autobuild）</div>
+              <div className="gm-section-title">{t('gm.abTitle')}</div>
               <div className="field-row" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, color: '#5c7199' }}>记录等级</span>
+                <span style={{ fontSize: 12, color: '#5c7199' }}>{t('gm.abLevel')}</span>
                 <input className="input" style={{ width: 80 }} type="number" min={1} value={abLv} onChange={(e) => setAbLv(e.target.value)} />
                 <label className="gm-inline-check">
                   <input type="checkbox" checked={abNoNote} onChange={(e) => setAbNoNote(e.target.checked)} />
-                  跳过音符 (-nn)
+                  {t('gm.abNoNote')}
                 </label>
                 <label className="gm-inline-check">
                   <input type="checkbox" checked={abNoPot} onChange={(e) => setAbNoPot(e.target.checked)} />
-                  跳过潜能 (-np)
+                  {t('gm.abNoPot')}
                 </label>
                 <button
                   className="btn primary sm"
@@ -940,14 +954,14 @@ export const GmView: React.FC<GmViewProps> = ({
                     if (!uid) return;
                     const flags = [abNoNote && '-nn', abNoPot && '-np'].filter(Boolean).join(' ');
                     submitAction(
-                      '自动生成星塔记录',
-                      `为 UID ${uid} 生成 Lv.${abLv} 的随机星塔记录。`,
+                      t('gm.abConfirmTitle'),
+                      t('gm.abConfirmSummary', { uid, lv: abLv }),
                       `!autobuild lv${abLv}${flags ? ' ' + flags : ''} @${uid}`,
                       'confirm2'
                     );
                   }}
                 >
-                  生成记录
+                  {t('gm.abRun')}
                 </button>
               </div>
             </div>
@@ -955,7 +969,7 @@ export const GmView: React.FC<GmViewProps> = ({
             <div className="gm-section gm-danger-zone">
               <div className="gm-section-title" style={{ color: '#b4233b' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <ShieldAlert size={15} /> 高危与账号管理（三次确认）
+                  <ShieldAlert size={15} /> {t('gm.dangerTitle')}
                 </span>
               </div>
 
@@ -967,14 +981,14 @@ export const GmView: React.FC<GmViewProps> = ({
                     const uid = ensureUid();
                     if (!uid) return;
                     submitAction(
-                      '终焉绝响全难度解锁',
-                      `解锁 UID ${uid} 终焉绝响全部难度。`,
+                      t('gm.finaleUnlockAll'),
+                      t('gm.finaleUnlockAllSummary', { uid }),
                       `!finale unlockall @${uid}`,
                       'confirm3'
                     );
                   }}
                 >
-                  解锁终焉绝响全难度
+                  {t('gm.finaleUnlockAll')}
                 </button>
                 <button
                   className="btn danger sm"
@@ -983,14 +997,14 @@ export const GmView: React.FC<GmViewProps> = ({
                     const uid = ensureUid();
                     if (!uid) return;
                     submitAction(
-                      '清空心危擂台',
-                      `清空 UID ${uid} 全部心危擂台进度（不可逆）。`,
+                      t('gm.arenaClear'),
+                      t('gm.arenaClearSummary', { uid }),
                       `!arena clear @${uid}`,
                       'confirm3'
                     );
                   }}
                 >
-                  清空心危擂台
+                  {t('gm.arenaClear')}
                 </button>
               </div>
 
@@ -1000,15 +1014,15 @@ export const GmView: React.FC<GmViewProps> = ({
                   value={cleanMode}
                   onChange={(e) => setCleanMode(e.target.value as 'all' | 'items' | 'resources' | 'custom')}
                 >
-                  <option value="items">清理全部道具 (items)</option>
-                  <option value="resources">清理全部资源 (resources)</option>
-                  <option value="all">清理全部道具与资源 (all)</option>
-                  <option value="custom">按指定道具 ID</option>
+                  <option value="items">{t('gm.cleanItems')}</option>
+                  <option value="resources">{t('gm.cleanResources')}</option>
+                  <option value="all">{t('gm.cleanAll')}</option>
+                  <option value="custom">{t('gm.cleanCustom')}</option>
                 </select>
                 {cleanMode === 'custom' && (
                   <input
                     className="input"
-                    placeholder="道具 ID（空格分隔）"
+                    placeholder={t('gm.cleanCustomPlaceholder')}
                     value={cleanCustomId}
                     onChange={(e) => setCleanCustomId(e.target.value)}
                   />
@@ -1021,47 +1035,47 @@ export const GmView: React.FC<GmViewProps> = ({
                     if (!uid) return;
                     const arg = cleanMode === 'custom' ? cleanCustomId.trim() : cleanMode;
                     submitAction(
-                      '清理背包',
-                      `将清理 UID ${uid} 的背包数据（${arg}），不可逆！`,
+                      t('gm.cleanConfirmTitle'),
+                      t('gm.cleanConfirmSummary', { uid, arg }),
                       `!clean ${arg} @${uid}`,
                       'confirm3'
                     );
                   }}
                 >
-                  执行清理
+                  {t('gm.cleanBtn')}
                 </button>
               </div>
 
               <div className="field-row">
-                <input className="input" placeholder="账号邮箱/手机号" value={acctEmail} onChange={(e) => setAcctEmail(e.target.value)} />
-                <input className="input" style={{ width: 110 }} placeholder="预留UID(可选)" value={acctUid} onChange={(e) => setAcctUid(e.target.value)} />
+                <input className="input" placeholder={t('gm.acctPlaceholder')} value={acctEmail} onChange={(e) => setAcctEmail(e.target.value)} />
+                <input className="input" style={{ width: 110 }} placeholder={t('gm.acctUidPlaceholder')} value={acctUid} onChange={(e) => setAcctUid(e.target.value)} />
                 <button
                   className="btn sm"
                   disabled={!serverRunning || !acctEmail.trim()}
                   onClick={() =>
                     submitAction(
-                      '创建账号',
-                      `创建本地账号 ${acctEmail.trim()}`,
+                      t('gm.acctCreate'),
+                      t('gm.acctCreateSummary', { email: acctEmail.trim() }),
                       `!account create ${acctEmail.trim()}${acctUid.trim() ? ' ' + acctUid.trim() : ''}`,
                       'confirm2'
                     )
                   }
                 >
-                  创建账号
+                  {t('gm.acctCreate')}
                 </button>
                 <button
                   className="btn danger sm"
                   disabled={!serverRunning || !acctEmail.trim()}
                   onClick={() =>
                     submitAction(
-                      '删除账号',
-                      `永久删除账号 ${acctEmail.trim()} 及其关联数据！`,
+                      t('gm.acctDelete'),
+                      t('gm.acctDeleteSummary', { email: acctEmail.trim() }),
                       `!account delete ${acctEmail.trim()}`,
                       'confirm3'
                     )
                   }
                 >
-                  删除账号
+                  {t('gm.acctDelete')}
                 </button>
               </div>
 
@@ -1071,35 +1085,35 @@ export const GmView: React.FC<GmViewProps> = ({
                   <option value="all">UID+IP</option>
                   <option value="ip">IP</option>
                 </select>
-                <input className="input" style={{ width: 130 }} placeholder="目标 UID / IP" value={banTarget} onChange={(e) => setBanTarget(e.target.value)} />
-                <input className="input" placeholder="原因（可选）" value={banReason} onChange={(e) => setBanReason(e.target.value)} />
+                <input className="input" style={{ width: 130 }} placeholder={t('gm.banTargetPlaceholder')} value={banTarget} onChange={(e) => setBanTarget(e.target.value)} />
+                <input className="input" placeholder={t('gm.banReasonPlaceholder')} value={banReason} onChange={(e) => setBanReason(e.target.value)} />
                 <button
                   className="btn danger sm"
                   disabled={!serverRunning || !banTarget.trim()}
                   onClick={() =>
                     submitAction(
-                      '封禁目标',
-                      `封禁 ${banMode}: ${banTarget.trim()}`,
+                      t('gm.banConfirmTitle'),
+                      t('gm.banConfirmSummary', { mode: banMode, target: banTarget.trim() }),
                       `!ban ${banMode} ${banTarget.trim()}${banReason.trim() ? ' ' + banReason.trim() : ''}`,
                       'confirm3'
                     )
                   }
                 >
-                  封禁
+                  {t('gm.banBtn')}
                 </button>
                 <button
                   className="btn sm"
                   disabled={!serverRunning || !banTarget.trim()}
                   onClick={() =>
                     submitAction(
-                      '解封目标',
-                      `解封 ${banMode}: ${banTarget.trim()}`,
+                      t('gm.unbanConfirmTitle'),
+                      t('gm.unbanConfirmSummary', { mode: banMode, target: banTarget.trim() }),
                       `!unban ${banMode} ${banTarget.trim()}`,
                       'confirm2'
                     )
                   }
                 >
-                  解封
+                  {t('gm.unbanBtn')}
                 </button>
               </div>
             </div>
@@ -1111,7 +1125,7 @@ export const GmView: React.FC<GmViewProps> = ({
       <div className="gm-footer">
         <div className="gm-echo">
           {recentEcho.length === 0 ? (
-            <div style={{ color: '#6f88b5' }}>指令回显区：执行后在此显示最新服务端输出</div>
+            <div style={{ color: '#6f88b5' }}>{t('gm.echoEmpty')}</div>
           ) : (
             recentEcho.map((l) => (
               <div key={l.id} className="mini-log-line" style={{ color: l.level === 'error' ? '#ff8e9e' : l.level === 'gm' ? '#5ef2e3' : '#cfe0ff' }}>
@@ -1126,8 +1140,8 @@ export const GmView: React.FC<GmViewProps> = ({
             style={{ fontFamily: 'var(--font-mono)' }}
             placeholder={
               serverRunning
-                ? `手动指令（支持 ↑/↓ 历史），示例：!status 或 !give 1 x1000${formatUidSuffix(targetUid)}`
-                : '服务端未运行'
+                ? t('gm.rawPlaceholderOnline', { uid: formatUidSuffix(targetUid) })
+                : t('gm.rawPlaceholderOffline')
             }
             disabled={!serverRunning}
             value={rawCmd}
@@ -1148,7 +1162,7 @@ export const GmView: React.FC<GmViewProps> = ({
             }}
           />
           <button className="btn navy" disabled={!serverRunning || !rawCmd.trim()} onClick={handleRawSubmit}>
-            <Send size={13} /> 发送
+            <Send size={13} /> {t('common.send')}
           </button>
         </div>
       </div>

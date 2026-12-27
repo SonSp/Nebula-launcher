@@ -117,9 +117,13 @@ async fn restart_server(app: AppHandle, state: State<'_, SharedState>) -> Result
 }
 
 #[tauri::command]
-fn get_gm_catalog(state: State<'_, SharedState>) -> GmCatalog {
+fn get_gm_catalog(state: State<'_, SharedState>, lang: Option<String>) -> GmCatalog {
     let cfg = state.lock().unwrap().config.clone();
-    catalog::load_gm_catalog(&cfg)
+    let effective = lang
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&cfg.ui_language);
+    catalog::load_gm_catalog(&cfg, Some(effective))
 }
 
 #[tauri::command]
@@ -355,17 +359,41 @@ fn import_save_zip(state: State<'_, SharedState>, src_path: String) -> Result<Sa
     saves::import_save_zip(&cfg, Path::new(&src_path))
 }
 
-fn setup_tray(app: &AppHandle, shared: SharedState) -> tauri::Result<()> {
-    let show_i = MenuItem::with_id(app, "show", "显示 Nebula Launcher", true, None::<&str>)?;
-    let launch_i = MenuItem::with_id(app, "launch_all", "一键启动全部", true, None::<&str>)?;
-    let stop_i = MenuItem::with_id(app, "stop_all", "安全停止服务端与代理", true, None::<&str>)?;
+fn setup_tray(app: &AppHandle, shared: SharedState, ui_lang: &str) -> tauri::Result<()> {
+    let (lbl_show, lbl_launch, lbl_stop, lbl_quit, tooltip) = match ui_lang {
+        "ja-JP" | "ja_JP" | "ja" => (
+            "Nebula Launcher を表示",
+            "一括起動",
+            "サーバーとプロキシを停止",
+            "終了",
+            "Nebula Launcher — Stella Sora 管理コンソール",
+        ),
+        "en-US" | "en_US" | "en" => (
+            "Show Nebula Launcher",
+            "Launch All",
+            "Stop Server & Proxy",
+            "Quit",
+            "Nebula Launcher — Stella Sora Control Center",
+        ),
+        _ => (
+            "显示 Nebula Launcher",
+            "一键启动全部",
+            "安全停止服务端与代理",
+            "退出程序",
+            "Nebula Launcher — 星塔旅人私服控制台",
+        ),
+    };
+
+    let show_i = MenuItem::with_id(app, "show", lbl_show, true, None::<&str>)?;
+    let launch_i = MenuItem::with_id(app, "launch_all", lbl_launch, true, None::<&str>)?;
+    let stop_i = MenuItem::with_id(app, "stop_all", lbl_stop, true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit_i = MenuItem::with_id(app, "quit", "退出程序", true, None::<&str>)?;
+    let quit_i = MenuItem::with_id(app, "quit", lbl_quit, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show_i, &launch_i, &stop_i, &sep, &quit_i])?;
 
     let mut builder = TrayIconBuilder::new()
         .menu(&menu)
-        .tooltip("Nebula Launcher — 星塔旅人私服控制台")
+        .tooltip(tooltip)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| {
             let st = shared.clone();
@@ -422,6 +450,7 @@ fn setup_tray(app: &AppHandle, shared: SharedState) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_cfg = config::load_launcher_config();
+    let initial_lang = initial_cfg.ui_language.clone();
     let shared: SharedState = Arc::new(Mutex::new(ProcessManager::new(initial_cfg)));
     let tray_state = shared.clone();
     let close_state = shared.clone();
@@ -430,7 +459,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(shared)
         .setup(move |app| {
-            let _ = setup_tray(app.handle(), tray_state);
+            let _ = setup_tray(app.handle(), tray_state, &initial_lang);
             Ok(())
         })
         .on_window_event(move |window, event| {

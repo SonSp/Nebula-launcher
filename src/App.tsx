@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { LayoutDashboard, ScrollText, Archive, Settings, Sparkles, Terminal } from 'lucide-react';
+import { LayoutDashboard, ScrollText, Archive, Settings, Terminal, Globe } from 'lucide-react';
 import { api } from './api';
+import { UI_LOCALES, normalizeLocale, useI18n, type UiLocale } from './i18n';
 import type {
   LaunchProgress,
   LauncherConfig,
@@ -22,6 +23,7 @@ import { ConfirmGmModal } from './components/ConfirmGmModal';
 const MAX_UI_LOGS = 2000;
 
 export default function App() {
+  const { locale, setLocale, t } = useI18n();
   const [tab, setTab] = useState<TabId>('dashboard');
   const [launcherConfig, setLauncherConfig] = useState<LauncherConfig | null>(null);
   const [serverConfig, setServerConfig] = useState<ServerConfigView | null>(null);
@@ -52,7 +54,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    api.getLauncherConfig().then(setLauncherConfig).catch((e) => notify(String(e), true));
+    api
+      .getLauncherConfig()
+      .then((cfg) => {
+        setLauncherConfig(cfg);
+        setLocale(normalizeLocale(cfg.uiLanguage));
+      })
+      .catch((e) => notify(String(e), true));
     api.getServerConfig().then(setServerConfig).catch(() => {});
     api.getLogs('server').then(setServerLogs).catch(() => {});
     api.getLogs('proxy').then(setProxyLogs).catch(() => {});
@@ -60,7 +68,7 @@ export default function App() {
 
     const timer = setInterval(refreshStatus, 2000);
     return () => clearInterval(timer);
-  }, [refreshStatus, notify]);
+  }, [refreshStatus, notify, setLocale]);
 
   useEffect(() => {
     if (launcherConfig?.wallpaperPath) {
@@ -105,12 +113,27 @@ export default function App() {
     };
   }, []);
 
+  const handleChangeLocale = useCallback(
+    async (next: UiLocale) => {
+      setLocale(next);
+      if (!launcherConfig) return;
+      const updated = { ...launcherConfig, uiLanguage: next };
+      setLauncherConfig(updated);
+      try {
+        await api.saveLauncherConfig(updated);
+      } catch (e) {
+        notify(String(e), true);
+      }
+    },
+    [launcherConfig, notify, setLocale]
+  );
+
   const handleRequestGm = useCallback(
     async (action: PendingGmAction) => {
       if (action.risk === 'safe') {
         try {
           await api.executeGmCommand(action.command, false);
-          notify(`已发送：${action.command}`);
+          notify(t('gm.sentToast', { cmd: action.command }));
         } catch (e) {
           notify(String(e), true);
         }
@@ -118,7 +141,7 @@ export default function App() {
       }
       setPendingGm(action);
     },
-    [notify]
+    [notify, t]
   );
 
   const handleConfirmGm = useCallback(
@@ -129,8 +152,8 @@ export default function App() {
         const meta = await api.executeGmCommand(pendingGm.command, backupBefore);
         notify(
           meta
-            ? `已备份「${meta.name}」并执行：${pendingGm.command}`
-            : `已执行：${pendingGm.command}`
+            ? t('gm.executedWithBackupToast', { name: meta.name, cmd: pendingGm.command })
+            : t('gm.executedToast', { cmd: pendingGm.command })
         );
         setPendingGm(null);
       } catch (e) {
@@ -139,7 +162,7 @@ export default function App() {
         setGmBusy(false);
       }
     },
-    [pendingGm, notify]
+    [pendingGm, notify, t]
   );
 
   const handleAction = async (fn: () => Promise<unknown>, okMsg: string) => {
@@ -154,10 +177,10 @@ export default function App() {
 
   const handleLaunchAll = async () => {
     setBusy(true);
-    setProgress({ step: 'init', message: '正在准备启动流水线...', done: false, error: null });
+    setProgress({ step: 'init', message: t('term.preparing'), done: false, error: null });
     try {
       await api.launchAll();
-      notify('全部组件已启动完成！');
+      notify(t('term.allStartedToast'));
     } catch (e) {
       notify(String(e), true);
     } finally {
@@ -169,7 +192,7 @@ export default function App() {
   const handleStopAll = async () => {
     try {
       await api.stopAll();
-      notify('服务端与代理已安全停止');
+      notify(t('term.allStoppedToast'));
       await refreshStatus();
     } catch (e) {
       notify(String(e), true);
@@ -208,41 +231,50 @@ export default function App() {
               onClick={() => setTab('dashboard')}
             >
               <LayoutDashboard size={15} />
-              <span>控制台</span>
+              <span>{t('nav.dashboard')}</span>
             </button>
             <button
               className={`nav-tab ${tab === 'logs' ? 'active' : ''}`}
               onClick={() => setTab('logs')}
             >
               <ScrollText size={15} />
-              <span>实时日志</span>
+              <span>{t('nav.logs')}</span>
             </button>
             <button
               className={`nav-tab ${tab === 'gm' ? 'active' : ''}`}
               onClick={() => setTab('gm')}
             >
               <Terminal size={15} />
-              <span>GM 工具</span>
+              <span>{t('nav.gm')}</span>
             </button>
             <button
               className={`nav-tab ${tab === 'saves' ? 'active' : ''}`}
               onClick={() => setTab('saves')}
             >
               <Archive size={15} />
-              <span>时空存档</span>
+              <span>{t('nav.saves')}</span>
             </button>
             <button
               className={`nav-tab ${tab === 'settings' ? 'active' : ''}`}
               onClick={() => setTab('settings')}
             >
               <Settings size={15} />
-              <span>系统设置</span>
+              <span>{t('nav.settings')}</span>
             </button>
           </div>
 
-          <div className="nav-right-hint">
-            <Sparkles size={13} color="#0ca99c" />
-            <span>Nebula 控制中心</span>
+          <div className="lang-switcher" title="UI Language / 界面语言 / 表示言語">
+            <Globe size={13} color="#0ca99c" />
+            {UI_LOCALES.map((item) => (
+              <button
+                key={item.code}
+                className={`lang-btn ${locale === item.code ? 'active' : ''}`}
+                title={item.label}
+                onClick={() => handleChangeLocale(item.code)}
+              >
+                {item.short}
+              </button>
+            ))}
           </div>
         </nav>
 
@@ -296,6 +328,7 @@ export default function App() {
               serverRunning={Boolean(status?.server.running)}
               onLauncherConfigSaved={(cfg) => {
                 setLauncherConfig(cfg);
+                setLocale(normalizeLocale(cfg.uiLanguage));
                 api.getServerConfig().then(setServerConfig).catch(() => {});
               }}
               onNotify={notify}

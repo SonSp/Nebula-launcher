@@ -17,6 +17,7 @@ export interface LauncherConfig {
   autoBackupOnStart: boolean;
   autoBackupOnStop: boolean;
   gameLaunchDelayMs: number;
+  uiLanguage: string;
   maxAutoBackups: number;
   wallpaperPath: string | null;
   wallpaperBlur: number;

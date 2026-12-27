@@ -23,6 +23,10 @@ fn default_game_launch_delay_ms() -> u64 {
     3000
 }
 
+fn default_ui_language() -> String {
+    "zh-CN".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherConfig {
@@ -40,6 +44,8 @@ pub struct LauncherConfig {
     pub auto_backup_on_stop: bool,
     #[serde(default = "default_game_launch_delay_ms")]
     pub game_launch_delay_ms: u64,
+    #[serde(default = "default_ui_language")]
+    pub ui_language: String,
     pub max_auto_backups: usize,
     pub wallpaper_path: Option<String>,
     pub wallpaper_blur: u32,
@@ -62,6 +68,7 @@ impl Default for LauncherConfig {
             auto_backup_on_start: true,
             auto_backup_on_stop: true,
             game_launch_delay_ms: 3000,
+            ui_language: default_ui_language(),
             max_auto_backups: 5,
             wallpaper_path: None,
             wallpaper_blur: 6,

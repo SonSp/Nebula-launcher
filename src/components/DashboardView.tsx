@@ -12,6 +12,7 @@ import {
   Archive,
 } from 'lucide-react';
 import { api, formatUptime } from '../api';
+import { useI18n } from '../i18n';
 import type { LaunchProgress, LauncherConfig, LogEntry, RuntimeStatus, TabId } from '../types';
 import { StarTerminalPanel } from './StarTerminalPanel';
 
@@ -38,24 +39,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onStopAll,
   onSwitchTab,
 }) => {
+  const { t } = useI18n();
   const net = status?.network;
   const gameExeName =
     config.gameExe.split(/[\\/]/).filter(Boolean).pop() || 'xtlr.exe';
   const conflicts: { label: string; port: number; pid: number; name: string }[] = [];
   if (net?.http.conflict && net.http.pid) {
     conflicts.push({
-      label: 'HTTP 端口',
+      label: t('dash.conflictHttp'),
       port: net.http.port,
       pid: net.http.pid,
-      name: net.http.processName || '未知进程',
+      name: net.http.processName || t('common.unknownProcess'),
     });
   }
   if (net?.db.conflict && net.db.pid) {
     conflicts.push({
-      label: 'DB 端口',
+      label: t('dash.conflictDb'),
       port: net.db.port,
       pid: net.db.pid,
-      name: net.db.processName || '未知进程',
+      name: net.db.processName || t('common.unknownProcess'),
     });
   }
 
@@ -63,21 +65,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className="dashboard-grid">
       <div className="dashboard-left">
         <div className="section-header">
-          <span>独立模块控制</span>
-          <span className="hdr-sub">支持单独启停与实时端口监测</span>
+          <span>{t('dash.sectionTitle')}</span>
+          <span className="hdr-sub">{t('dash.sectionSub')}</span>
         </div>
 
         {conflicts.map((c) => (
           <div className="conflict-banner" key={`${c.port}-${c.pid}`}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
               <AlertTriangle size={16} />
-              {c.label} :{c.port} 被外部进程占用 — {c.name} (PID {c.pid})
+              {t('dash.conflictMsg', { label: c.label, port: c.port, name: c.name, pid: c.pid })}
             </span>
             <button
               className="btn danger sm"
-              onClick={() => onAction(() => api.killPortProcess(c.pid), `已结束占用进程 PID ${c.pid}`)}
+              onClick={() =>
+                onAction(() => api.killPortProcess(c.pid), t('dash.killedPid', { pid: c.pid }))
+              }
             >
-              结束占用进程
+              {t('dash.killConflict')}
             </button>
           </div>
         ))}
@@ -93,39 +97,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div>
                 <div className="module-name">
-                  Nebula 服务端
+                  {t('dash.serverName')}
                   <span
                     className={`state-badge ${
                       status?.server.ready ? 'on' : status?.server.running ? 'starting' : ''
                     }`}
                   >
-                    {status?.server.ready ? '运行中' : status?.server.running ? '启动中' : '已停止'}
+                    {status?.server.ready
+                      ? t('dash.stateRunning')
+                      : status?.server.running
+                      ? t('dash.stateStarting')
+                      : t('dash.stateStopped')}
                   </span>
                 </div>
-                <div className="module-desc">服务核心：{config.serverJar}</div>
+                <div className="module-desc">{t('dash.serverDesc', { jar: config.serverJar })}</div>
               </div>
             </div>
             <div className="module-actions">
               {!status?.server.running ? (
                 <button
                   className="btn primary sm"
-                  onClick={() => onAction(api.startServer, '正在启动 Nebula 服务端...')}
+                  onClick={() => onAction(api.startServer, t('dash.serverStartingToast'))}
                 >
-                  <Play size={13} fill="currentColor" /> 启动
+                  <Play size={13} fill="currentColor" /> {t('common.start')}
                 </button>
               ) : (
                 <>
                   <button
                     className="btn sm"
-                    onClick={() => onAction(api.restartServer, '正在重启 Nebula 服务端...')}
+                    onClick={() => onAction(api.restartServer, t('dash.serverRestartingToast'))}
                   >
-                    <RotateCw size={13} /> 重启
+                    <RotateCw size={13} /> {t('common.restart')}
                   </button>
                   <button
                     className="btn danger sm"
-                    onClick={() => onAction(api.stopServer, 'Nebula 服务端已停止')}
+                    onClick={() => onAction(api.stopServer, t('dash.serverStoppedToast'))}
                   >
-                    <Square size={12} fill="currentColor" /> 停止
+                    <Square size={12} fill="currentColor" /> {t('common.stop')}
                   </button>
                 </>
               )}
@@ -133,7 +141,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="module-meta">
             <span className="meta-chip">PID: {status?.server.pid ?? '—'}</span>
-            <span className="meta-chip">运行: {formatUptime(status?.server.uptimeSecs ?? 0)}</span>
+            <span className="meta-chip">{t('dash.uptime')}: {formatUptime(status?.server.uptimeSecs ?? 0)}</span>
             <span className="meta-chip">HTTP: :{net?.http.port ?? 80} {net?.http.healthy ? '✓' : '—'}</span>
             <span className="meta-chip">DB: :{net?.db.port ?? 27017} {net?.db.listening ? '✓' : '—'}</span>
           </div>
@@ -150,39 +158,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div>
                 <div className="module-name">
-                  Mitmproxy 定向代理
+                  {t('dash.proxyName')}
                   <span
                     className={`state-badge ${
                       status?.proxy.ready ? 'on' : status?.proxy.running ? 'starting' : ''
                     }`}
                   >
-                    {status?.proxy.ready ? '就绪' : status?.proxy.running ? '启动中' : '已停止'}
+                    {status?.proxy.ready
+                      ? t('dash.stateReady')
+                      : status?.proxy.running
+                      ? t('dash.stateStarting')
+                      : t('dash.stateStopped')}
                   </span>
                 </div>
-                <div className="module-desc">进程定向代理：local:{gameExeName}</div>
+                <div className="module-desc">{t('dash.proxyDesc', { exe: gameExeName })}</div>
               </div>
             </div>
             <div className="module-actions">
               {!status?.proxy.running ? (
                 <button
                   className="btn primary sm"
-                  onClick={() => onAction(api.startProxy, '正在启动 Mitmproxy 代理...')}
+                  onClick={() => onAction(api.startProxy, t('dash.proxyStartingToast'))}
                 >
-                  <Play size={13} fill="currentColor" /> 启动
+                  <Play size={13} fill="currentColor" /> {t('common.start')}
                 </button>
               ) : (
                 <>
                   <button
                     className="btn sm"
-                    onClick={() => onAction(api.restartProxy, '正在重启 Mitmproxy 代理...')}
+                    onClick={() => onAction(api.restartProxy, t('dash.proxyRestartingToast'))}
                   >
-                    <RotateCw size={13} /> 重启
+                    <RotateCw size={13} /> {t('common.restart')}
                   </button>
                   <button
                     className="btn danger sm"
-                    onClick={() => onAction(api.stopProxy, 'Mitmproxy 代理已停止')}
+                    onClick={() => onAction(api.stopProxy, t('dash.proxyStoppedToast'))}
                   >
-                    <Square size={12} fill="currentColor" /> 停止
+                    <Square size={12} fill="currentColor" /> {t('common.stop')}
                   </button>
                 </>
               )}
@@ -190,12 +202,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="module-meta">
             <span className="meta-chip">PID: {status?.proxy.pid ?? '—'}</span>
-            <span className="meta-chip">运行: {formatUptime(status?.proxy.uptimeSecs ?? 0)}</span>
+            <span className="meta-chip">{t('dash.uptime')}: {formatUptime(status?.proxy.uptimeSecs ?? 0)}</span>
             <span className="meta-chip">
-              CA: {net?.certTrusted === true ? '已信任' : net?.certTrusted === false ? '未信任' : '待启动校验'}
+              {t('dash.caLabel')}:{' '}
+              {net?.certTrusted === true
+                ? t('dash.caTrusted')
+                : net?.certTrusted === false
+                ? t('dash.caUntrusted')
+                : t('dash.caPending')}
             </span>
             <span className="meta-chip">
-              绕过: {net?.systemProxy.overrideOk ? '正常' : '启动时刷新'}
+              {t('dash.bypassLabel')}:{' '}
+              {net?.systemProxy.overrideOk ? t('dash.bypassOk') : t('dash.bypassPending')}
             </span>
           </div>
         </div>
@@ -211,55 +229,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div>
                 <div className="module-name">
-                  星塔旅人客户端
+                  {t('dash.gameName')}
                   <span className={`state-badge ${status?.game.running ? 'on' : ''}`}>
-                    {status?.game.running ? '运行中' : '未启动'}
+                    {status?.game.running ? t('dash.stateRunning') : t('dash.stateNotStarted')}
                   </span>
                 </div>
-                <div className="module-desc">启动游戏客户端：{gameExeName}</div>
+                <div className="module-desc">{t('dash.gameDesc', { exe: gameExeName })}</div>
               </div>
             </div>
             <div className="module-actions">
               {!status?.game.running ? (
                 <button
                   className="btn navy sm"
-                  onClick={() => onAction(api.startGame, '正在启动星塔旅人客户端...')}
+                  onClick={() => onAction(api.startGame, t('dash.gameStartingToast'))}
                 >
-                  <Play size={13} fill="currentColor" /> 启动游戏
+                  <Play size={13} fill="currentColor" /> {t('dash.startGame')}
                 </button>
               ) : (
                 <button
                   className="btn danger sm"
-                  onClick={() => onAction(api.stopGame, '已结束游戏客户端')}
+                  onClick={() => onAction(api.stopGame, t('dash.gameStoppedToast'))}
                 >
-                  <Square size={12} fill="currentColor" /> 结束游戏
+                  <Square size={12} fill="currentColor" /> {t('dash.stopGame')}
                 </button>
               )}
             </div>
           </div>
           <div className="module-meta">
             <span className="meta-chip">PID: {status?.game.pid ?? '—'}</span>
-            <span className="meta-chip">模式: 直启模式</span>
+            <span className="meta-chip">{t('dash.gameMode')}</span>
           </div>
         </div>
 
         <div className="quick-strip">
           <button className="quick-tile" onClick={() => onSwitchTab('logs')}>
             <ScrollText size={16} color="#0ca99c" />
-            <span>查看实时日志 / GM</span>
+            <span>{t('dash.quickLogs')}</span>
           </button>
           <button className="quick-tile" onClick={() => onSwitchTab('saves')}>
             <Archive size={16} color="#0ca99c" />
-            <span>时空存档管理</span>
+            <span>{t('dash.quickSaves')}</span>
           </button>
           <button
             className="quick-tile"
             onClick={() =>
-              onAction(() => api.openFolder(config.projectRoot), '已打开项目目录')
+              onAction(() => api.openFolder(config.projectRoot), t('dash.folderOpenedToast'))
             }
           >
             <FolderOpen size={16} color="#0ca99c" />
-            <span>打开项目文件夹</span>
+            <span>{t('dash.quickFolder')}</span>
           </button>
         </div>
       </div>

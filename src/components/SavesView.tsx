@@ -12,6 +12,7 @@ import {
   Database,
 } from 'lucide-react';
 import { api, formatBytes } from '../api';
+import { useI18n } from '../i18n';
 import type { SaveSlotMeta, SavesListResponse } from '../types';
 
 interface SavesViewProps {
@@ -21,21 +22,19 @@ interface SavesViewProps {
 }
 
 export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, onNotify }) => {
+  const { t } = useI18n();
   const [data, setData] = useState<SavesListResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Create modal
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newNote, setNewNote] = useState('');
   const [includeConfig, setIncludeConfig] = useState(true);
 
-  // Rename modal
   const [renaming, setRenaming] = useState<SaveSlotMeta | null>(null);
   const [renameName, setRenameName] = useState('');
   const [renameNote, setRenameNote] = useState('');
 
-  // Restore confirm modal
   const [restoring, setRestoring] = useState<SaveSlotMeta | null>(null);
   const [restoreConfig, setRestoreConfig] = useState(false);
 
@@ -59,7 +58,7 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
       setShowCreate(false);
       setNewName('');
       setNewNote('');
-      onNotify(serverRunning ? '已停服安全备份并自动重开服务端' : '存档备份已创建');
+      onNotify(serverRunning ? t('saves.createdRestartedToast') : t('saves.createdToast'));
       await refresh();
     } catch (e) {
       onNotify(String(e), true);
@@ -73,7 +72,7 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
     setBusy(true);
     try {
       await api.restoreSave(restoring.id, restoreConfig, serverRunning);
-      onNotify(`已还原「${restoring.name}」，并自动保留还原前保护备份`);
+      onNotify(t('saves.restoredToast', { name: restoring.name }));
       setRestoring(null);
       await refresh();
     } catch (e) {
@@ -88,7 +87,7 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
     try {
       await api.renameSave(renaming.id, renameName, renameNote);
       setRenaming(null);
-      onNotify('存档信息已更新');
+      onNotify(t('saves.renamedToast'));
       await refresh();
     } catch (e) {
       onNotify(String(e), true);
@@ -96,10 +95,10 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
   };
 
   const handleDelete = async (slot: SaveSlotMeta) => {
-    if (!window.confirm(`确定删除存档「${slot.name}」吗？此操作无法撤销。`)) return;
+    if (!window.confirm(t('saves.deleteConfirm', { name: slot.name }))) return;
     try {
       await api.deleteSave(slot.id);
-      onNotify('已删除存档');
+      onNotify(t('saves.deletedToast'));
       await refresh();
     } catch (e) {
       onNotify(String(e), true);
@@ -109,13 +108,13 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
   const handleExport = async (slot: SaveSlotMeta) => {
     try {
       const dest = await save({
-        title: '导出存档 ZIP',
+        title: t('saves.exportDialogTitle'),
         defaultPath: `${slot.id}.zip`,
         filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
       });
       if (!dest) return;
       await api.exportSaveZip(slot.id, dest);
-      onNotify('存档已导出为 ZIP');
+      onNotify(t('saves.exportedToast'));
     } catch (e) {
       onNotify(String(e), true);
     }
@@ -124,13 +123,13 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
   const handleImport = async () => {
     try {
       const src = await open({
-        title: '导入存档 ZIP',
+        title: t('saves.importDialogTitle'),
         multiple: false,
         filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
       });
       if (!src || Array.isArray(src)) return;
       await api.importSaveZip(src);
-      onNotify('存档已成功导入');
+      onNotify(t('saves.importedToast'));
       await refresh();
     } catch (e) {
       onNotify(String(e), true);
@@ -146,38 +145,36 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
           </div>
           <div>
             <div style={{ fontSize: 14.5, fontWeight: 800, color: '#253c6b' }}>
-              当前活跃存档（database.mv）
+              {t('saves.liveTitle')}
               {serverRunning && (
                 <span className="state-badge starting" style={{ marginLeft: 8 }}>
-                  服务端运行中 · 存取将自动安全停服重开
+                  {t('saves.liveRunningBadge')}
                 </span>
               )}
             </div>
             <div style={{ fontSize: 12, color: '#5c7199', marginTop: 2 }}>
               {data?.live.exists
-                ? `${formatBytes(data.live.sizeBytes)} · 最近写入: ${data.live.modifiedAt ?? '—'}`
-                : '尚未生成 database.mv'}
+                ? `${formatBytes(data.live.sizeBytes)} · ${t('saves.liveModified', { time: data.live.modifiedAt ?? '—' })}`
+                : t('saves.liveMissing')}
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn primary" disabled={busy || !data?.live.exists} onClick={() => setShowCreate(true)}>
-            <Plus size={14} /> 新建存档
+            <Plus size={14} /> {t('saves.newSave')}
           </button>
           <button className="btn" disabled={busy} onClick={handleImport}>
-            <Upload size={14} /> 导入 ZIP
+            <Upload size={14} /> {t('common.importZip')}
           </button>
           <button className="btn" onClick={() => api.openFolder(savesDir).catch((e) => onNotify(String(e), true))}>
-            <FolderOpen size={14} /> 存档目录
+            <FolderOpen size={14} /> {t('saves.openDir')}
           </button>
         </div>
       </div>
 
       <div className="saves-grid">
         {!data || data.slots.length === 0 ? (
-          <div className="stella-card empty-state">
-            还没有任何存档槽位，点击右上角「新建存档」即可创建 SHA-256 校验快照。
-          </div>
+          <div className="stella-card empty-state">{t('saves.empty')}</div>
         ) : (
           data.slots.map((slot) => (
             <div key={slot.id} className="stella-card corner-brackets save-card">
@@ -189,25 +186,25 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
                 </span>
                 <span className={`save-tag ${slot.isAuto ? 'auto' : ''}`}>
                   {slot.autoKind === 'before-restore'
-                    ? '还原保护'
+                    ? t('saves.tagBeforeRestore')
                     : slot.autoKind === 'pre-gm'
-                    ? 'GM前备份'
+                    ? t('saves.tagPreGm')
                     : slot.autoKind === 'stop'
-                    ? '停服备份'
+                    ? t('saves.tagStop')
                     : slot.autoKind === 'start'
-                    ? '启动备份'
+                    ? t('saves.tagStart')
                     : slot.isAuto
-                    ? '自动备份'
-                    : '手动存档'}
+                    ? t('saves.tagAuto')
+                    : t('saves.tagManual')}
                 </span>
               </div>
-              <div className="save-note">{slot.note || '无备注'}</div>
+              <div className="save-note">{slot.note || t('saves.noNote')}</div>
               <div className="save-meta">
                 <div>{slot.createdAt} · {formatBytes(slot.sizeBytes)}</div>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                   <ShieldCheck size={12} color="#13b89a" />
                   SHA-256: {slot.sha256.slice(0, 12)}…
-                  {slot.includesConfig ? ' · 含 config' : ''}
+                  {slot.includesConfig ? t('saves.includesConfig') : ''}
                 </div>
               </div>
               <div className="save-actions">
@@ -219,7 +216,7 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
                     setRestoreConfig(slot.includesConfig);
                   }}
                 >
-                  <RotateCcw size={12} /> 读档
+                  <RotateCcw size={12} /> {t('saves.restoreBtn')}
                 </button>
                 <button
                   className="btn sm"
@@ -229,10 +226,10 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
                     setRenameNote(slot.note);
                   }}
                 >
-                  <Edit3 size={12} /> 编辑
+                  <Edit3 size={12} /> {t('common.edit')}
                 </button>
                 <button className="btn sm" onClick={() => handleExport(slot)}>
-                  <Download size={12} /> 导出
+                  <Download size={12} /> {t('common.export')}
                 </button>
                 <button className="btn danger sm" onClick={() => handleDelete(slot)}>
                   <Trash2 size={12} />
@@ -247,27 +244,27 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
       {showCreate && (
         <div className="modal-backdrop" onClick={() => setShowCreate(false)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-title">新建时空存档</div>
+            <div className="modal-title">{t('saves.createModalTitle')}</div>
             <div className="field">
-              <label>存档名称</label>
+              <label>{t('saves.nameLabel')}</label>
               <input
                 className="input"
-                placeholder="例如：主线第1章通关 / 抽卡前快照"
+                placeholder={t('saves.namePlaceholder')}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
               />
             </div>
             <div className="field">
-              <label>备注（可选）</label>
+              <label>{t('saves.noteLabel')}</label>
               <input
                 className="input"
-                placeholder="记录当前进度或重要说明"
+                placeholder={t('saves.notePlaceholder')}
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
               />
             </div>
             <label className="toggle-item">
-              <span>同时备份 config.json</span>
+              <span>{t('saves.includeConfigToggle')}</span>
               <input
                 type="checkbox"
                 checked={includeConfig}
@@ -276,13 +273,13 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
             </label>
             {serverRunning && (
               <div style={{ fontSize: 12, color: '#b86f09', background: '#fff7e6', padding: '7px 10px', borderRadius: 8 }}>
-                服务端运行中，将执行「停止服务 → 备份 → 重启服务」。
+                {t('saves.createRunningWarn')}
               </div>
             )}
             <div className="modal-actions">
-              <button className="btn" onClick={() => setShowCreate(false)}>取消</button>
+              <button className="btn" onClick={() => setShowCreate(false)}>{t('common.cancel')}</button>
               <button className="btn primary" disabled={busy} onClick={handleCreate}>
-                {busy ? '正在备份...' : '确认存档'}
+                {busy ? t('saves.creatingBtn') : t('saves.confirmCreateBtn')}
               </button>
             </div>
           </div>
@@ -293,14 +290,13 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
       {restoring && (
         <div className="modal-backdrop" onClick={() => setRestoring(null)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-title">确认读档还原</div>
+            <div className="modal-title">{t('saves.restoreModalTitle')}</div>
             <div style={{ fontSize: 13, color: '#334d7e', lineHeight: 1.55 }}>
-              即将还原存档 <strong>「{restoring.name}」</strong>。
-              还原前系统会校验 SHA-256，并<strong>自动把当前进度备份到「保护备份」槽位</strong>，避免误操作丢档。
+              {t('saves.restoreDesc', { name: restoring.name })}
             </div>
             {restoring.includesConfig && (
               <label className="toggle-item">
-                <span>同时还原存档内附带的 config.json</span>
+                <span>{t('saves.restoreConfigToggle')}</span>
                 <input
                   type="checkbox"
                   checked={restoreConfig}
@@ -310,13 +306,13 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
             )}
             {serverRunning && (
               <div style={{ fontSize: 12, color: '#b86f09', background: '#fff7e6', padding: '7px 10px', borderRadius: 8 }}>
-                服务端运行中，将执行「停止服务 → 保护备份 → 校验还原 → 重启服务」。
+                {t('saves.restoreRunningWarn')}
               </div>
             )}
             <div className="modal-actions">
-              <button className="btn" onClick={() => setRestoring(null)}>取消</button>
+              <button className="btn" onClick={() => setRestoring(null)}>{t('common.cancel')}</button>
               <button className="btn primary" disabled={busy} onClick={handleRestore}>
-                {busy ? '正在还原...' : '确认还原'}
+                {busy ? t('saves.restoringBtn') : t('saves.confirmRestoreBtn')}
               </button>
             </div>
           </div>
@@ -327,9 +323,9 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
       {renaming && (
         <div className="modal-backdrop" onClick={() => setRenaming(null)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-title">编辑存档信息</div>
+            <div className="modal-title">{t('saves.renameModalTitle')}</div>
             <div className="field">
-              <label>存档名称</label>
+              <label>{t('saves.nameLabel')}</label>
               <input
                 className="input"
                 value={renameName}
@@ -337,7 +333,7 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
               />
             </div>
             <div className="field">
-              <label>备注</label>
+              <label>{t('saves.noteLabel')}</label>
               <input
                 className="input"
                 value={renameNote}
@@ -345,8 +341,8 @@ export const SavesView: React.FC<SavesViewProps> = ({ serverRunning, savesDir, o
               />
             </div>
             <div className="modal-actions">
-              <button className="btn" onClick={() => setRenaming(null)}>取消</button>
-              <button className="btn primary" onClick={handleRename}>保存</button>
+              <button className="btn" onClick={() => setRenaming(null)}>{t('common.cancel')}</button>
+              <button className="btn primary" onClick={handleRename}>{t('common.save')}</button>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Square, Sparkles, Radio, Loader2 } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { LaunchProgress, LogEntry, RuntimeStatus } from '../types';
 
 interface StarTerminalPanelProps {
@@ -21,12 +22,13 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
   onLaunchAll,
   onStopAll,
 }) => {
+  const { t } = useI18n();
   const [clock, setClock] = useState(() => new Date());
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const t = setInterval(() => setClock(new Date()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setClock(new Date()), 1000);
+    return () => clearInterval(timer);
   }, []);
 
   const visibleLogs = recentLogs.slice(-14);
@@ -51,57 +53,67 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
           <span style={{ color: '#18d4c4' }}>✦</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
             <Radio size={12} color={allReady ? '#13b89a' : '#8aa0c4'} />
-            {allReady ? '在线' : '待机'}
+            {allReady ? t('term.online') : t('term.standby')}
           </span>
         </div>
 
         <div className="phone-hero">
           <div className="hero-label">STELLA SORA · NEBULA</div>
           <div className="hero-title">
-            {allReady ? '服务运行中' : anyBackendRunning ? '部分服务运行中' : '服务待机'}
+            {allReady
+              ? t('term.heroRunning')
+              : anyBackendRunning
+              ? t('term.heroPartial')
+              : t('term.heroStandby')}
           </div>
-          <div className="hero-sub">
-            后台进程托管 · 自动管理服务生命周期
-          </div>
+          <div className="hero-sub">{t('term.heroSub')}</div>
         </div>
 
         <div className="pipeline-list">
           <div className={`pipeline-item ${status?.server.ready ? 'ok' : status?.server.running ? 'wait' : ''}`}>
             <span className="left">
               <span className="dot" />
-              1. Nebula 服务端
+              {t('term.stepServer')}
             </span>
             <span style={{ fontSize: 11, color: '#5c7199' }}>
-              {status?.server.ready ? '就绪' : status?.server.running ? '启动中' : '未启动'}
+              {status?.server.ready
+                ? t('dash.stateReady')
+                : status?.server.running
+                ? t('dash.stateStarting')
+                : t('dash.stateNotStarted')}
             </span>
           </div>
           <div className={`pipeline-item ${status?.proxy.ready ? 'ok' : status?.proxy.running ? 'wait' : ''}`}>
             <span className="left">
               <span className="dot" />
-              2. Mitmproxy 代理
+              {t('term.stepProxy')}
             </span>
             <span style={{ fontSize: 11, color: '#5c7199' }}>
-              {status?.proxy.ready ? '就绪' : status?.proxy.running ? '启动中' : '未启动'}
+              {status?.proxy.ready
+                ? t('dash.stateReady')
+                : status?.proxy.running
+                ? t('dash.stateStarting')
+                : t('dash.stateNotStarted')}
             </span>
           </div>
           <div className={`pipeline-item ${status?.game.running ? 'ok' : ''}`}>
             <span className="left">
               <span className="dot" />
-              3. 星塔旅人客户端
+              {t('term.stepGame')}
             </span>
             <span style={{ fontSize: 11, color: '#5c7199' }}>
-              {status?.game.running ? '运行中' : '未启动'}
+              {status?.game.running ? t('dash.stateRunning') : t('dash.stateNotStarted')}
             </span>
           </div>
         </div>
 
         <div className="mini-log-wrap">
-          <div className="mini-log-hdr">运行日志预览</div>
+          <div className="mini-log-hdr">{t('term.logHeader')}</div>
           <div className="mini-log" ref={logRef}>
             {visibleLogs.length === 0 ? (
               <div style={{ color: '#6e86b3', textAlign: 'center', margin: 'auto' }}>
                 <Sparkles size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                等待日志输出
+                {t('term.logEmpty')}
               </div>
             ) : (
               visibleLogs.map((l) => {
@@ -140,12 +152,12 @@ export const StarTerminalPanel: React.FC<StarTerminalPanelProps> = ({
         {anyBackendRunning && !busy ? (
           <button className="cta-launch stop" onClick={onStopAll}>
             <Square size={16} fill="currentColor" />
-            停止全部服务
+            {t('term.stopAll')}
           </button>
         ) : (
           <button className="cta-launch" disabled={busy} onClick={onLaunchAll}>
             {busy ? <Loader2 size={18} className="spin" /> : <Play size={18} fill="currentColor" />}
-            {busy ? '正在启动...' : '一键启动'}
+            {busy ? t('term.launching') : t('term.launchAll')}
           </button>
         )}
 
